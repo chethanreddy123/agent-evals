@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext", "moduleResolution": "Bundler", "types": ["vite/client","node"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "noEmit": true
+  },
+  "include": ["src/shared/**/*.ts", "src/client/**/*.ts", "src/client/**/*.vue", "test/*.spec.ts", "vite.config.ts","playwright.config.ts"]
+}

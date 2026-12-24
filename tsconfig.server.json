@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext", "moduleResolution": "NodeNext", "types": ["node"],
+    "rootDir": ".", "outDir": "dist", "noEmitOnError": true, "sourceMap": true,
+    "emitDecoratorMetadata": true, "experimentalDecorators": true
+  },
+  "include": ["src/shared/**/*.ts", "src/server/**/*.ts", "scripts/*.mts","test/*.ts"],
+  "exclude": ["test/*.spec.ts"]
+}

@@ -1,0 +1,462 @@
+@media (max-width: 1080px) {
+  .wrap {
+    width: 94%;
+  }
+  .summary > section {
+    padding: 0 19px;
+  }
+  .decision-title {
+    font-size: 18px;
+  }
+  .tasks th:first-child,
+  .tasks td:first-child {
+    width: 39%;
+    padding-left: 19px;
+  }
+  .tasks th:nth-child(2),
+  .tasks th:nth-child(3) {
+    width: 20%;
+  }
+  .tasks th,
+  .tasks td {
+    padding-inline: 10px;
+  }
+  .filters {
+    gap: 3px;
+    padding-inline: 10px;
+  }
+  .scores {
+    gap: 7px;
+  }
+  .cell {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+  }
+  .three-ways span {
+    gap: 2px;
+  }
+}
+@media (max-width: 875px) {
+  main.wrap {
+    padding-top: 24px;
+  }
+  .top-inner {
+    gap: 10px;
+  }
+  .divider {
+    display: none;
+  }
+  .experiments {
+    margin-left: 0;
+  }
+  .summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 20px;
+    padding: 18px 0;
+  }
+  .summary > .decision {
+    grid-column: 1/-1;
+    border: 0;
+    border-top: 1px solid var(--hair);
+    padding-top: 13px;
+  }
+  .decision-title {
+    margin-top: 5px;
+  }
+  .tabs {
+    gap: 22px;
+  }
+  .subhead {
+    font-size: 12px;
+  }
+  .tasks .config-link svg,
+  .scores > .mono {
+    display: none;
+  }
+  .critical-mark {
+    font-size: 10px;
+  }
+  .filters {
+    padding: 9px;
+    gap: 3px;
+  }
+  .filters button {
+    padding-inline: 8px;
+  }
+  .execution button {
+    grid-template-columns: 30px minmax(0, 1.5fr) minmax(0, 1fr) 44px 50px 95px;
+    gap: 6px;
+    padding: 12px 15px;
+  }
+  .edit-task {
+    grid-template-columns: 215px minmax(0, 1fr);
+  }
+  .panel {
+    padding: 18px;
+  }
+  .task-definitions summary {
+    gap: 10px;
+    padding: 16px;
+  }
+  .key-line {
+    gap: 6px;
+  }
+}
+@media (max-width: 700px) {
+  .wrap {
+    width: calc(100% - 30px);
+  }
+  h1 {
+    font-size: 25px;
+    letter-spacing: -0.75px;
+  }
+  h2 {
+    font-size: 19px;
+  }
+  .top-inner {
+    height: auto;
+    min-height: 59px;
+    flex-wrap: wrap;
+    padding: 10px 0;
+    gap: 5px 9px;
+  }
+  .top .primary {
+    padding: 6px 9px;
+    min-height: 34px;
+    font-size: 12px;
+  }
+  .brand {
+    font-size: 17px;
+    gap: 7px;
+  }
+  .brand img {
+    width: 27px;
+    height: 27px;
+  }
+  .experiments,
+  .runtime-btn {
+    font-size: 12px;
+    gap: 5px;
+    padding: 6px 0;
+  }
+  .runtime-btn {
+    gap: 7px;
+  }
+  .heading-info {
+    flex-basis: 100%;
+  }
+  .heading-row,
+  .list-heading {
+    gap: 12px;
+  }
+  .heading-row .secondary {
+    font-size: 12px;
+    padding: 6px 11px;
+    min-height: 33px;
+  }
+  .tabs {
+    gap: 18px;
+    margin: 12px 0 18px;
+  }
+  .tabs button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .title-row {
+    gap: 8px;
+  }
+  .subhead {
+    margin-top: 6px;
+    gap: 4px 7px;
+  }
+  .subhead span:last-child {
+    flex-basis: 100%;
+  }
+  .subhead span:last-child:before {
+    display: none;
+  }
+  .summary {
+    padding: 0;
+    display: block;
+  }
+  .summary > section,
+  .summary > .decision {
+    padding: 16px 18px;
+  }
+  .summary > section + section {
+    border-left: 0;
+    border-top: 1px solid var(--hair);
+  }
+  .effect-number {
+    font-size: 31px;
+  }
+  .results-pane {
+    margin-top: 23px;
+  }
+  .list-heading .tools {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .search-box {
+    flex: 1;
+    min-width: 0;
+  }
+  .search-box input {
+    width: 100%;
+  }
+  .filters button {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .tasks th,
+  .tasks td {
+    padding: 10px 5px;
+  }
+  .tasks th:first-child,
+  .tasks td:first-child {
+    width: 42%;
+    padding-left: 13px;
+  }
+  .tasks th:nth-child(2),
+  .tasks th:nth-child(3) {
+    width: 17%;
+  }
+  .tasks th:nth-child(4),
+  .tasks td:nth-child(4) {
+    width: 24%;
+    padding-right: 10px;
+  }
+  .tasks th:last-child,
+  .tasks td:last-child,
+  .tasks .config-link .dot {
+    display: none;
+  }
+  .tasks th {
+    font-size: 11px;
+  }
+  .tasks .config-link > span:nth-child(2) {
+    white-space: normal;
+    text-align: left;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .row-open {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    flex-direction: column;
+    font-size: 13px;
+  }
+  .row-open > span:first-child {
+    white-space: normal;
+  }
+  .task-name p {
+    display: none;
+  }
+  .outcome {
+    font-size: 11px;
+    gap: 1px;
+  }
+  .outcome svg,
+  .cell svg {
+    width: 13px;
+    height: 13px;
+  }
+  .cell {
+    width: 19px;
+    height: 19px;
+  }
+  .mini-cells {
+    gap: 3px;
+  }
+  .scores {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .scores > .tiny {
+    font-size: 10px;
+    white-space: normal;
+  }
+  .table-foot {
+    font-size: 11px;
+    padding: 11px 13px;
+  }
+  .table-foot span:last-child {
+    text-align: right;
+  }
+  .two-up,
+  .edit-task {
+    grid-template-columns: 1fr;
+  }
+  .execution button {
+    grid-template-columns: 30px minmax(0, 1fr) 57px 84px;
+    gap: 7px;
+    font-size: 12px;
+  }
+  .execution button b {
+    white-space: normal;
+  }
+  .execution .arm,
+  .execution button > .tiny {
+    display: none;
+  }
+  .execution button .mono {
+    font-size: 10px;
+  }
+  .task-definitions summary .tiny {
+    display: none;
+  }
+  .task-definitions summary svg:last-child {
+    margin-left: auto;
+  }
+  .sheet {
+    --gutter: 16px;
+  }
+  .sheet-top,
+  .sheet-main,
+  .sheet-actions {
+    padding-block: 14px;
+  }
+  .output {
+    padding: 12px;
+  }
+  .edit-task aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .task-nav {
+    max-height: 154px;
+  }
+  .stepper {
+    gap: 15px;
+  }
+  .stepper button {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .notice {
+    flex-wrap: wrap;
+  }
+  .notice button {
+    margin-left: 0;
+  }
+  .builder .secondary,
+  .builder-footer .primary {
+    font-size: 12px;
+    padding: 7px 11px;
+  }
+  .builder h1 {
+    margin-top: 18px;
+  }
+}
+@media (max-width: 540px) {
+  .top .experiments {
+    order: 3;
+  }
+  .top .runtime-btn {
+    order: 4;
+    width: auto;
+    margin-right: 5px;
+  }
+  .top .primary {
+    margin-left: auto;
+  }
+  .top .experiments::after {
+    content: '';
+  }
+  .top-inner:has(.experiments) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .top-inner .experiments {
+    justify-self: start;
+  }
+  .tabs button svg {
+    display: none;
+  }
+  .tabs {
+    gap: 16px;
+  }
+  .tabs button {
+    padding-inline: 0;
+    font-size: 12px;
+  }
+  .outcome svg {
+    display: none;
+  }
+  .outputs {
+    grid-template-columns: 1fr;
+  }
+  .three-ways {
+    padding: 10px;
+    gap: 5px;
+  }
+  .three-ways span {
+    font-size: 11px;
+  }
+  .three-ways span svg {
+    display: none;
+  }
+  .drawer-meta .segmented {
+    margin-left: 0;
+  }
+  .sheet-actions {
+    gap: 5px;
+  }
+  .sheet .secondary {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .sheet .primary {
+    font-size: 12px;
+  }
+  .trace-meta {
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 9px;
+  }
+  .sheet.center {
+    width: 96%;
+  }
+  .task-definitions summary {
+    font-size: 13px;
+    gap: 7px;
+    padding: 13px;
+  }
+}
+@media (max-width: 390px) {
+  .tabs {
+    gap: 11px;
+  }
+  .cell {
+    width: 16px;
+    height: 16px;
+  }
+  .tag {
+    font-size: 11px;
+  }
+  .tasks td:first-child,
+  .tasks th:first-child {
+    padding-left: 9px;
+    width: 38%;
+  }
+  .tasks th:nth-child(4),
+  .tasks td:nth-child(4) {
+    width: 28%;
+  }
+  .table-foot span:last-child {
+    display: none;
+  }
+  .stepper {
+    gap: 11px;
+  }
+  .stepper button {
+    font-size: 11px;
+  }
+  .task-definitions summary .critical-mark {
+    display: none;
+  }
+  .brand {
+    font-size: 16px;
+  }
+}

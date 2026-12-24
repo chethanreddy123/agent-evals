@@ -1,0 +1,476 @@
+/* Keep the active task and navigation visible even on long traces. */
+.sheet {
+  --gutter: 24px;
+  background: white;
+  color: var(--ink);
+  padding: 0;
+  margin: 0 0 0 auto;
+  border: 0;
+  height: 100dvh;
+  max-height: none;
+  max-width: 100%;
+  width: 536px;
+  box-shadow: -12px 0 64px rgb(18 26 52 / 0.13);
+}
+.sheet.center {
+  border-radius: 16px;
+  height: auto;
+  margin: auto;
+  max-height: 92dvh;
+  max-width: 94%;
+  width: 498px;
+}
+.sheet.wide {
+  width: 736px;
+}
+.sheet::backdrop {
+  background: #12192e50;
+  backdrop-filter: blur(2px);
+}
+.sheet-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: inherit;
+}
+.sheet-top,
+.sheet-actions,
+.drawer-meta,
+.choice-list > button,
+.history > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex: none;
+}
+.sheet-top {
+  padding: 20px var(--gutter);
+  border-bottom: 1px solid var(--hair);
+}
+.sheet-top .icon {
+  margin-right: -5px;
+}
+.sheet-main {
+  padding: 20px var(--gutter) 25px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sheet-actions {
+  border-top: 1px solid var(--hair);
+  padding: 15px var(--gutter);
+}
+.sheet.center .sheet-actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+.sheet-main p {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.sheet-main p.caption {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sheet-main p.error-copy {
+  color: var(--bad);
+  font-size: 13px;
+}
+.history,
+.choice-list {
+  display: grid;
+  gap: 10px;
+}
+.choice-list > button,
+.history > button {
+  color: var(--ink-2);
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 15px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.choice-list > button > span,
+.history > button > div {
+  min-width: 0;
+  flex: 1;
+}
+.choice-list b,
+.history b {
+  color: var(--ink);
+}
+.choice-list small,
+.history p {
+  display: block;
+  color: var(--muted);
+  font-weight: 420;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 3px;
+}
+.choice-list > button > svg:first-child {
+  width: 21px;
+  height: 21px;
+  color: var(--primary);
+}
+.choice-list > button > svg:last-child,
+.history > button > svg {
+  color: #8792a6;
+}
+.choice-list > button:hover,
+.history > button:hover {
+  border-color: #b8b4eb;
+  background: #fafaff;
+}
+.history strong {
+  white-space: nowrap;
+  letter-spacing: -0.2px;
+}
+.history [aria-current] {
+  border-color: #aaa4ee;
+  background: #f4f3ff;
+  color: var(--primary-ink);
+}
+.three-ways {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 15px;
+  gap: 10px;
+}
+.three-ways > div {
+  display: grid;
+  gap: 5px;
+}
+.three-ways b {
+  font-size: 23px;
+  font-weight: 620;
+}
+.three-ways span {
+  font-size: 12px;
+  gap: 4px;
+  font-weight: 520;
+}
+.three-ways svg {
+  width: 14px;
+}
+.method .chunk + .chunk {
+  border-top: 1px solid var(--hair);
+  padding-top: 15px;
+}
+.drawer-meta {
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin-bottom: 18px;
+}
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  background: var(--soft);
+  padding: 3px;
+  margin-left: auto;
+  border-radius: 9px;
+}
+.segmented button {
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.segmented [aria-pressed='true'] {
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 1px 3px #14234824;
+}
+.record,
+.ground {
+  padding: 12px 14px;
+  font-size: 12.5px;
+}
+.ground {
+  background: #f4f4ff;
+  border-color: #e4e3f7;
+  color: #3e3b72;
+}
+.outputs {
+  gap: 14px;
+  align-items: stretch;
+}
+.output {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+}
+.output.failed {
+  border-color: #ebc9cf;
+}
+.output-title {
+  font-size: 15px;
+  letter-spacing: -0.25px;
+}
+.output-info {
+  justify-content: space-between;
+}
+.output-info .mono {
+  font-size: 11px;
+}
+.output pre {
+  padding: 11px;
+  font-size: 12px;
+}
+.output .push {
+  margin-top: auto;
+}
+.rules {
+  display: grid;
+  gap: 9px;
+  overflow-wrap: anywhere;
+}
+.rule {
+  font-size: 12px;
+  align-items: baseline;
+  gap: 6px;
+}
+.rule svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.5;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.rule > div {
+  display: flex;
+  align-items: baseline;
+  gap: 3px 7px;
+  flex-wrap: wrap;
+}
+.rule span {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.rule.mismatch {
+  background: #fff3f5;
+  color: #991f39;
+  padding: 9px 10px;
+  border-radius: 6px;
+}
+.rule.mismatch span {
+  color: inherit;
+}
+.trace {
+  padding-top: 16px;
+  border-top: 1px solid var(--hair);
+  scroll-margin-top: 15px;
+}
+.trace-meta {
+  display: grid;
+  grid-template-columns: minmax(90px, auto) minmax(0, 1fr);
+  gap: 9px 18px;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.trace-meta span {
+  color: var(--muted);
+}
+.trace-step {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 15px;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+.trace-step p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 6px 0 12px;
+}
+.trace-step h4 {
+  margin: 10px 0 5px;
+}
+.trace-step code {
+  display: block;
+}
+.builder {
+  width: min(985px, 100%);
+  margin: 0 auto;
+}
+.builder h1 {
+  margin: 26px 0 18px;
+}
+.builder > .between .text-button {
+  color: var(--muted);
+  align-self: center;
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 22px;
+  overflow: auto;
+}
+.stepper button {
+  padding: 8px 1px 12px;
+  gap: 8px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.stepper [aria-current] {
+  border-color: var(--primary);
+  color: var(--primary-ink);
+}
+.stepper span {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 12px;
+  background: #e6e9f1;
+  display: grid;
+  place-items: center;
+}
+.stepper .stepon {
+  background: var(--primary);
+  color: white;
+}
+.stepper .stepdone {
+  background: #dcf6ed;
+  color: var(--good);
+}
+.stepdone svg {
+  width: 13px;
+  height: 13px;
+}
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  min-width: 0;
+}
+.fields > h3 + *,
+.fields > p + * {
+  margin: 0;
+}
+.fields label {
+  font-size: 13px;
+  font-weight: 550;
+  display: block;
+  color: var(--ink-2);
+}
+.fields label > small {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 420;
+  margin-left: 6px;
+}
+.fields label input:not([type='checkbox']),
+.fields label textarea,
+.fields label select {
+  margin-top: 6px;
+}
+.fields label.tick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  width: fit-content;
+}
+.fields .notice-block label {
+  margin-bottom: 10px;
+}
+.fields .caption {
+  margin-top: -9px;
+}
+.edit-task {
+  display: grid;
+  grid-template-columns: 265px minmax(0, 1fr);
+  overflow: hidden;
+}
+.edit-task aside {
+  background: #fbfcff;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+  padding: 15px 10px;
+}
+.edit-task aside > .between {
+  padding: 0 7px 10px 11px;
+  min-height: 42px;
+}
+.task-nav {
+  max-height: min(620px, 70vh);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.task-nav button {
+  padding: 11px 10px;
+  gap: 10px;
+  width: 100%;
+  border-radius: 8px;
+  text-align: left;
+  justify-content: flex-start;
+  font-size: 13px;
+  margin-bottom: 3px;
+  color: var(--ink-2);
+}
+.task-nav button:focus-visible {
+  outline-offset: -2px;
+}
+.task-nav button b {
+  font-weight: 520;
+}
+.task-nav span {
+  font: 500 11px var(--mono);
+  color: var(--muted);
+  text-align: center;
+  min-width: 14px;
+}
+.task-nav svg {
+  margin-left: auto;
+  width: 13px;
+  height: 13px;
+  color: var(--caution);
+}
+.task-nav button:hover {
+  background: var(--soft);
+}
+.task-nav button[aria-current] {
+  background: var(--tint);
+  color: var(--primary-ink);
+}
+.builder-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--page);
+  padding: 16px 0;
+  display: flex;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+}
+.builder-footer .primary {
+  margin-left: auto;
+}
+.builder :is(input, textarea, select, label, button) {
+  scroll-margin-bottom: 84px;
+}
+.builder > .stack > article .two-up {
+  margin: 18px 0;
+}
+.builder .notice-block > p {
+  font-size: 13px;
+}
+.builder .two-up .notice-block h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}

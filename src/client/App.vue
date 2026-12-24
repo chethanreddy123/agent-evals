@@ -1,0 +1,448 @@
+<script setup lang="ts">
+import { ref, computed, shallowRef, onMounted, onBeforeUnmount } from 'vue';
+import {
+  ArrowRight,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  History,
+  Download,
+  FlaskConical,
+  Play,
+  Plus,
+  Square,
+  Activity,
+  SlidersHorizontal,
+  ListChecks,
+  ChartNoAxesCombined,
+  Check,
+  RotateCw,
+  Copy,
+  RefreshCw,
+  FileText,
+  Layers,
+  Info,
+} from '@lucide/vue';
+import type { Experiment, Library, RequestSpec, Side, Spec } from '../shared/contract.js';
+import { compare } from '../shared/analysis.js';
+import { api, busy, dateText, deepCopy, diff, errorText, statusLabel } from './ui.js';
+import Results from './Results.vue';
+import RunDetails from './RunDetails.vue';
+import Inspect from './Inspect.vue';
+import Builder from './Builder.vue';
+import Sheet from './Sheet.vue';
+import Method from './Method.vue';
+import mark from './mark.svg';
+
+type Tab = 'results' | 'tasks' | 'config' | 'execution';
+const tabs = [
+  { id: 'results', title: 'Results', icon: ChartNoAxesCombined },
+  { id: 'tasks', title: 'Task set', icon: ListChecks },
+  { id: 'config', title: 'Configurations', icon: SlidersHorizontal },
+  { id: 'execution', title: 'Execution', icon: Activity },
+] as const;
+type Dialog = 'history' | 'method' | 'new' | 'stop' | 'runtime' | 'inspect' | null;
+const library = shallowRef<Library>(),
+  run = shallowRef<Experiment>(),
+  loading = ref(true),
+  issue = ref(''),
+  submitIssue = ref('');
+const modal = ref<Dialog>(null),
+  tab = ref<Tab>('results');
+const draft = shallowRef<{ initial: Spec; sourceId?: string } | null>(null);
+const starting = ref(false);
+let idempotency = { key: '', body: '' };
+const record = ref<{ ids: string[]; id: string; repeat?: number; side?: Side }>({
+  ids: [],
+  id: '',
+});
+const stats = computed(() => (run.value ? compare(run.value) : null));
+const row = computed(() => stats.value?.rows.find((r) => r.task.id === record.value.id));
+const isRunning = computed(() => busy(run.value?.status));
+const completed = computed(
+  () =>
+    run.value?.cells.filter(
+      (c) => c.state === 'complete' || c.state === 'error' || c.state === 'cancelled',
+    ).length ?? 0,
+);
+const highWater = computed(() => run.value?.cells.find((c) => c.state === 'running'));
+const sample = computed(
+  () => library.value?.experiments.find((item) => item.id === run.value?.id)?.sample ?? false,
+);
+const totalModels = computed(() =>
+  run.value?.spec.baseline.model === run.value?.spec.candidate.model
+    ? run.value?.spec.baseline.model
+    : 'Two models',
+);
+let timer: number | undefined,
+  revision = 0;
+function inspect(ids: string[], id: string, repeat?: number, side?: Side) {
+  record.value = { ids, id, repeat, side };
+  modal.value = 'inspect';
+}
+function display(current: Experiment, reset = false) {
+  run.value = current;
+  document.title = current.spec.name + ' · Agent Evals';
+  if (reset) {
+    modal.value = null;
+    tab.value = 'results';
+    history.replaceState(null, '', '#' + current.id);
+    window.scrollTo({ top: 0 });
+  }
+  if (timer !== undefined) clearTimeout(timer);
+  if (busy(current.status)) {
+    const v = revision;
+    timer = window.setTimeout(() => void poll(current.id, v), 1300);
+  }
+}
+async function poll(id: string, v: number) {
+  try {
+    const next = await api.run(id);
+    if (v !== revision) return;
+    issue.value = '';
+    display(next);
+    if (!busy(next.status)) await refresh();
+  } catch (e) {
+    if (v !== revision) return;
+    issue.value = errorText(e) + ' Reconnecting…';
+    timer = window.setTimeout(() => void poll(id, v), 2800);
+  }
+}
+async function refresh() {
+  const x = await api.library();
+  library.value = x;
+  return x;
+}
+async function load(target?: string) {
+  const v = ++revision;
+  try {
+    issue.value = '';
+    const lib = await refresh();
+    const id =
+      target ??
+      lib.experiments.find((e) => e.id === location.hash.slice(1))?.id ??
+      lib.experiments[0]?.id;
+    if (id) {
+      const next = await api.run(id);
+      if (v === revision) display(next, true);
+    } else modal.value = null;
+  } catch (e) {
+    issue.value = errorText(e);
+  } finally {
+    loading.value = false;
+  }
+}
+async function dialog(d: 'history' | 'runtime') {
+  modal.value = d;
+  try {
+    await refresh();
+  } catch (e) {
+    issue.value = errorText(e);
+  }
+}
+function edit(mode: 'new' | 'fork' | 'example' | 'rescore') {
+  const lib = library.value!;
+  const src = mode === 'example' || mode === 'new' || !run.value ? lib.sample : run.value.spec;
+  const spec = deepCopy(src);
+  if (mode === 'new') {
+    const model = lib.health.enabledModels[0] ?? spec.baseline.model;
+    spec.name = '';
+    spec.instructions = '';
+    spec.repeats = 1;
+    spec.tasks = [
+      {
+        id: 'task-1',
+        title: '',
+        input: '',
+        rationale: '',
+        critical: false,
+        check: { kind: 'exact', expected: '', ignoreCase: false },
+      },
+    ];
+    spec.baseline = { name: 'Baseline', model, tools: 'none', skill: '', memory: '' };
+    spec.candidate = { ...spec.baseline, name: 'Candidate' };
+  } else if (mode === 'rescore') spec.name = spec.name.slice(0, 83) + ' · Rescored';
+  else if (mode === 'fork') spec.name = spec.name.slice(0, 87) + ' · Copy';
+  idempotency = { key: '', body: '' };
+  draft.value = { initial: spec, sourceId: mode === 'rescore' ? run.value?.id : undefined };
+  modal.value = null;
+  submitIssue.value = '';
+  window.scrollTo({ top: 0 });
+}
+async function submit(data: RequestSpec) {
+  if (starting.value) return;
+  starting.value = true;
+  submitIssue.value = '';
+  const body = JSON.stringify(data);
+  if (body !== idempotency.body) idempotency = { body, key: crypto.randomUUID() };
+  try {
+    const started = await api.create(data, idempotency.key);
+    revision++;
+    draft.value = null;
+    display(started, true);
+    try {
+      await refresh();
+    } catch (e) {
+      issue.value = errorText(e);
+    }
+  } catch (e) {
+    submitIssue.value = errorText(e);
+  } finally {
+    starting.value = false;
+  }
+}
+async function cancel() {
+  if (!run.value) return;
+  try {
+    const ended = await api.cancel(run.value.id);
+    revision++;
+    modal.value = null;
+    display(ended);
+    await refresh();
+  } catch (e) {
+    issue.value = errorText(e);
+  }
+}
+onMounted(() => void load());
+onBeforeUnmount(() => {
+  revision++;
+  window.clearTimeout(timer);
+});
+</script>
+
+<template>
+  <header class="top">
+    <div class="wrap top-inner">
+      <div class="brand"><img :src="mark" alt="" width="32" height="32" />Agent Evals</div>
+      <template v-if="!draft">
+        <span class="divider" />
+        <button class="experiments" @click="dialog('history')">
+          <History />Experiments <ChevronDown />
+        </button>
+      </template>
+      <button v-if="library" class="runtime-btn" @click="dialog('runtime')">
+        <span class="led" :class="{ on: library.health.ready }" />{{
+          library.health.ready ? 'Hermes ready' : 'Review mode'
+        }}
+      </button>
+      <button v-if="!draft && library" class="primary" @click="modal = 'new'">
+        <Plus />New experiment
+      </button>
+    </div>
+  </header>
+  <main class="wrap">
+    <section v-if="issue" class="notice problem" role="alert">
+      <CircleAlert />{{ issue
+      }}<button class="text-button" @click="load(run?.id)"><RefreshCw />Refresh</button>
+    </section>
+    <div v-if="loading" class="empty">Opening the workspace…</div>
+    <Builder
+      v-else-if="draft && library"
+      :initial="draft.initial"
+      :source-id="draft.sourceId"
+      :health="library.health"
+      :error="submitIssue"
+      :starting="starting"
+      @cancel="draft = null"
+      @clear="submitIssue = ''"
+      @start="submit"
+    />
+    <template v-else-if="run && stats">
+      <div class="heading-row">
+        <div class="heading-info">
+          <div class="title-row">
+            <h1>{{ run.spec.name }}</h1>
+            <span
+              class="tag"
+              :class="run.status === 'complete' ? 'green' : isRunning ? 'lilac' : 'amber'"
+            >
+              <Check v-if="run.status === 'complete'" /><RotateCw
+                v-else-if="isRunning"
+                class="spin"
+              /><CircleAlert v-else />{{ statusLabel[run.status] }}
+            </span>
+          </div>
+          <div class="subhead">
+            <span>{{
+              run.mode === 'rescore'
+                ? 'Rescored answers'
+                : sample
+                  ? 'Recorded Hermes experiment'
+                  : 'Hermes experiment'
+            }}</span>
+            <span>{{ totalModels }}</span>
+            <span>{{ dateText(run.createdAt) }}</span>
+          </div>
+        </div>
+        <div class="tools">
+          <a class="secondary" :href="'/api/experiments/' + run.id + '/export'" download
+            ><Download />Export</a
+          >
+          <button v-if="isRunning" class="secondary danger" @click="modal = 'stop'">
+            <Square />Cancel run
+          </button>
+          <button
+            v-else-if="run.mode === 'live' && run.status === 'complete'"
+            class="secondary"
+            @click="edit('rescore')"
+          >
+            <FlaskConical />Rescore
+          </button>
+          <button v-else class="secondary" @click="edit('fork')"><Copy />Edit a copy</button>
+        </div>
+      </div>
+      <nav class="tabs" aria-label="Experiment details">
+        <button
+          v-for="t in tabs"
+          :key="t.id"
+          @click="tab = t.id"
+          :aria-current="tab === t.id ? 'page' : undefined"
+        >
+          <component :is="t.icon" />{{ t.title }}
+        </button>
+      </nav>
+      <div v-if="isRunning" class="card live">
+        <div class="between">
+          <strong aria-live="polite"
+            >Running · {{ completed }} of {{ run.cells.length }} finished</strong
+          ><span v-if="highWater"
+            >{{ run.spec[highWater.side].name }} ·
+            {{ run.spec.tasks.find((t) => t.id === highWater!.taskId)?.title }}</span
+          >
+        </div>
+        <progress aria-label="Experiment completion" :value="completed" :max="run.cells.length" />
+      </div>
+      <div v-else-if="run.mode === 'rescore'" class="notice">
+        <Info />Saved outputs were evaluated again. No new inference.
+        <button class="text-button" @click="load(run.sourceId!)">
+          Original experiment <ArrowRight />
+        </button>
+      </div>
+      <Results
+        v-if="tab === 'results'"
+        :key="run.id"
+        :run="run"
+        :stats="stats"
+        @inspect="inspect"
+        @method="modal = 'method'"
+        @config="tab = 'config'"
+        @execution="tab = 'execution'"
+      />
+      <RunDetails v-else :view="tab" :run="run" @inspect="inspect" />
+    </template>
+    <section v-else-if="library" class="card empty first">
+      <Layers />
+      <h1>Compare two Hermes agents</h1>
+      <p>Start with 24 appointment requests or define your own tasks and checks.</p>
+      <div class="tools">
+        <button class="primary" @click="edit('example')"><Play />Use sample tasks</button
+        ><button class="secondary" @click="edit('new')">Start blank</button>
+      </div>
+    </section>
+  </main>
+  <Sheet
+    v-if="modal === 'history' && library"
+    title="Experiments"
+    subtitle="Saved on this device"
+    @close="modal = null"
+  >
+    <div class="history">
+      <button
+        v-for="e in library.experiments"
+        :key="e.id"
+        :aria-current="e.id === run?.id ? 'true' : undefined"
+        @click="load(e.id)"
+      >
+        <div>
+          <b>{{ e.name }}</b>
+          <p>{{ dateText(e.createdAt) }}</p>
+          <span class="tiny"
+            >{{ e.sample ? 'Recorded example' : e.mode === 'rescore' ? 'Rescored' : 'Live run' }} ·
+            {{ e.tasks }} tasks · {{ e.finished }}/{{ e.total }} runs</span
+          >
+        </div>
+        <strong>{{
+          e.delta !== null ? diff(e.delta) : statusLabel[e.status]
+        }}</strong><ChevronRight />
+      </button>
+      <p v-if="!library.experiments.length" class="muted">No experiments yet.</p>
+    </div>
+    <template #actions
+      ><button class="primary" @click="modal = 'new'"><Plus />New experiment</button></template
+    >
+  </Sheet>
+  <Sheet
+    v-if="modal === 'new' && library"
+    center
+    title="New experiment"
+    subtitle="Start with a task set"
+    @close="modal = null"
+  >
+    <div class="choice-list">
+      <button v-if="run" @click="edit('fork')">
+        <Copy /><span
+          ><b>Use this experiment</b><small>Edit a copy of {{ run.spec.name }}.</small></span
+        ><ChevronRight />
+      </button>
+      <button @click="edit('example')">
+        <ListChecks /><span
+          ><b>Use sample tasks</b
+          ><small
+            >Compare a standard agent with a routing skill on 24 appointment requests.</small
+          ></span
+        ><ChevronRight />
+      </button>
+      <button @click="edit('new')">
+        <FileText /><span
+          ><b>Start blank</b><small>Create new tasks or import a JSON definition.</small></span
+        ><ChevronRight />
+      </button>
+    </div>
+    <p v-if="!library.health.ready" class="notice"><Info />{{ library.health.reason }}</p>
+  </Sheet>
+  <Sheet v-if="modal === 'runtime' && library" center title="Local runtime" @close="modal = null">
+    <div class="stack">
+      <div class="notice"><Info />{{ library.health.reason }}</div>
+      <section class="chunk">
+        <h3>{{ library.health.runtime.engine }}</h3>
+        <p>{{ library.health.runtime.endpoint }}</p>
+        <pre v-if="library.health.ready">{{ library.health.enabledModels.join('\n') }}</pre>
+        <template v-else
+          ><p>
+            On Apple silicon with Git and uv, stop the review server and run the following command.
+            The first start downloads a 2.3 GB model. Other platforms can connect an existing model
+            server.
+          </p>
+          <pre>npm run live</pre>
+        </template>
+        <p>Runs stay on this device. Use synthetic data and keep this service on loopback.</p>
+      </section>
+    </div>
+    <template #actions
+      ><button class="secondary" @click="dialog('runtime')">
+        <RefreshCw />Check connection
+      </button></template
+    >
+  </Sheet>
+  <Sheet v-if="modal === 'stop'" center title="Cancel this experiment?" @close="modal = null">
+    <p>
+      Completed runs will remain available. Remaining runs will be unscored and the final comparison
+      will be withheld.
+    </p>
+    <template #actions
+      ><button class="secondary" @click="modal = null">Keep running</button
+      ><button class="primary" @click="cancel">Cancel experiment</button></template
+    >
+  </Sheet>
+  <Method v-if="modal === 'method' && stats" :s="stats" @close="modal = null" />
+  <Inspect
+    v-if="modal === 'inspect' && run && row"
+    :row="row"
+    :run="run"
+    :ids="record.ids"
+    :start-side="record.side"
+    :start-repeat="record.repeat"
+    @close="modal = null"
+    @move="(id) => (record = { ids: record.ids, id })"
+  />
+</template>

@@ -1,0 +1,150 @@
+import type { Cell, Experiment, Task, Side, ModelRate } from './contract.js';
+
+/** The experimental unit is one distinct prompt. Repeats stay inside its cluster. */
+export interface Row {
+  task: Task;
+  pairs: { baseline: Cell; candidate: Cell; repeat: number }[];
+  baseline: number | null;
+  candidate: number | null;
+  outcome: 'gain' | 'loss' | 'same' | 'missing';
+  delta: number | null;
+}
+export function pairRows(run: Experiment): Row[] {
+  const cells = new Map(run.cells.map((c) => [`${c.taskId}/${c.repeat}/${c.side}`, c]));
+  return run.spec.tasks.map((task) => {
+    const pairs = Array.from({ length: run.spec.repeats }, (_, i) => {
+      const prefix = `${task.id}/${i + 1}/`;
+      const baseline = cells.get(prefix + 'baseline'),
+        candidate = cells.get(prefix + 'candidate');
+      if (!baseline || !candidate) throw Error('Incomplete experiment manifest');
+      return { baseline, candidate, repeat: i + 1 };
+    });
+    const passed = (side: Side) =>
+      pairs.every((p) => p[side].state === 'complete' && p[side].score !== null)
+        ? pairs.filter((p) => p[side].score!.pass).length
+        : null;
+    const b = passed('baseline'),
+      c = passed('candidate');
+    const delta = b === null || c === null ? null : (c - b) / pairs.length;
+    return {
+      task,
+      pairs,
+      baseline: b === null ? null : b / pairs.length,
+      candidate: c === null ? null : c / pairs.length,
+      delta,
+      outcome: delta === null ? 'missing' : delta === 0 ? 'same' : delta > 0 ? 'gain' : 'loss',
+    };
+  });
+}
+
+export const RESAMPLES = 10000;
+export const RANDOM_SEED = 0x17823;
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+// Two-sided binomial sign test. With one binary observation per task this
+// is the exact McNemar test. Ties contribute to the effect but not this test.
+export function exactSign(wins: number, losses: number): number {
+  const n = wins + losses;
+  if (!Number.isInteger(n) || n > 50 || !Number.isInteger(wins) || wins < 0 || losses < 0)
+    throw Error('Invalid task count');
+  let term = Math.pow(0.5, n),
+    sum = term;
+  for (let k = 1; k <= Math.min(wins, losses); k++) {
+    term = (term * (n - k + 1)) / k;
+    sum += term;
+  }
+  return Math.min(1, 2 * sum);
+}
+
+export function quantile(sorted: number[], p: number): number {
+  if (!sorted.length || p < 0 || p > 1) throw Error('Invalid quantile');
+  const position = (sorted.length - 1) * p,
+    lo = Math.floor(position),
+    fraction = position - lo;
+  return sorted[lo]! + (sorted[Math.ceil(position)]! - sorted[lo]!) * fraction;
+}
+
+// Re-sample the paired task effects. Degenerate samples cannot tell us
+// how much the effect varies. Never print [100%,100%] as confidence.
+export function pairedInterval(deltas: number[]): [number, number] | null {
+  if (deltas.length < 2 || new Set(deltas).size === 1) return null;
+  let seed = RANDOM_SEED;
+  const draw = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const dist = new Array<number>(RESAMPLES);
+  for (let i = 0; i < RESAMPLES; i++) {
+    let sum = 0;
+    for (let j = 0; j < deltas.length; j++) sum += deltas[Math.floor(draw() * deltas.length)]!;
+    dist[i] = sum / deltas.length;
+  }
+  dist.sort((a, b) => a - b);
+  return [quantile(dist, 0.025), quantile(dist, 0.975)];
+}
+
+export type Verdict = 'pending' | 'incomplete' | 'better' | 'worse' | 'tie' | 'inconclusive';
+export function compare(run: Experiment) {
+  const rows = pairRows(run);
+  const paired = rows.filter((r) => r.delta !== null);
+  const gains = paired.filter((r) => r.outcome === 'gain').length,
+    losses = paired.filter((r) => r.outcome === 'loss').length;
+  const critical = rows
+    .filter((r) => r.task.critical && r.pairs.some((p) => p.candidate.score?.pass === false))
+    .map((r) => r.task.id);
+  const missing = rows.length - paired.length;
+  const complete = !missing && run.status === 'complete';
+  const deltas = paired.map((row) => row.delta!);
+  const delta = complete ? mean(deltas) : null;
+  const interval = complete ? pairedInterval(deltas) : null;
+  const p = complete ? exactSign(gains, losses) : null;
+  let verdict: Verdict;
+  if (!complete) verdict = ['running', 'queued'].includes(run.status) ? 'pending' : 'incomplete';
+  else if (gains + losses === 0) verdict = 'tie';
+  else if (p !== null && p < 0.05 && gains > losses && interval && interval[0] > 0)
+    verdict = 'better';
+  else if (p !== null && p < 0.05 && losses > gains && interval && interval[1] < 0)
+    verdict = 'worse';
+  else verdict = 'inconclusive';
+  return {
+    rows,
+    paired: paired.length,
+    missing,
+    gains,
+    losses,
+    ties: paired.length - gains - losses,
+    critical,
+    interval,
+    delta,
+    p,
+    verdict,
+    baseline: complete ? mean(rows.map((r) => r.baseline!)) : null,
+    candidate: complete ? mean(rows.map((r) => r.candidate!)) : null,
+  };
+}
+export type Comparison = ReturnType<typeof compare>;
+export function usageCost(cell: Cell, rate: ModelRate | undefined): number | null {
+  const tokens = cell.trace?.usage;
+  if (!tokens || !rate || rate.inputPerMillion === null || rate.outputPerMillion === null)
+    return null;
+  return (tokens.input * rate.inputPerMillion + tokens.output * rate.outputPerMillion) / 1e6;
+}
+export function metrics(run: Experiment, side: Side) {
+  const cells = run.cells.filter((c) => c.side === side && c.state === 'complete');
+  const times = cells
+    .flatMap((c) => (c.latencyMs === null ? [] : [c.latencyMs]))
+    .sort((a, b) => a - b);
+  const rate = run.runtime.models.find((m) => m.id === run.spec[side].model);
+  const costs = cells.map((c) => usageCost(c, rate));
+  const allUsage = cells.length && cells.every((c) => c.trace?.usage);
+  return {
+    count: cells.length,
+    passes: cells.filter((c) => c.score?.pass).length,
+    median: times.length ? quantile(times, 0.5) : null,
+    p95: times.length ? quantile(times, 0.95) : null,
+    input: allUsage ? cells.reduce((s, c) => s + c.trace!.usage!.input, 0) : null,
+    output: allUsage ? cells.reduce((s, c) => s + c.trace!.usage!.output, 0) : null,
+    estimated:
+      costs.length && costs.every((v) => v !== null) ? costs.reduce((a, b) => a + b, 0) : null,
+  };
+}

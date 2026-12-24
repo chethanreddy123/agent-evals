@@ -1,0 +1,52 @@
+{
+  "name": "agent-evals",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Paired evaluation workbench for Hermes Agent",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "start": "node scripts/start.mts",
+    "live": "node scripts/start.mts --live",
+    "build": "npm run build:server && vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "check": "tsc --noEmit -p tsconfig.server.json && vue-tsc --noEmit -p tsconfig.client.json",
+    "test": "npm run build:server && node --test dist/test/*.test.js",
+    "test:browser": "npm run build && playwright test",
+    "format": "prettier --write \"src/**/*.{vue,css,ts}\" \"scripts/*.mts\" test package.json vite.config.ts playwright.config.ts",
+    "format:check": "prettier --check \"src/**/*.{vue,css,ts}\" \"scripts/*.mts\" test package.json vite.config.ts playwright.config.ts",
+    "verify": "npm run check && npm test && npm run build && npm run format:check",
+    "serve": "node dist/src/server/main.js",
+    "experiment": "node dist/scripts/experiment.mjs",
+    "evidence": "npm run build:server && node dist/scripts/verify.mjs",
+    "test:hermes": "npm run build:server && TEST_HERMES=1 node --test dist/test/hermes-contract.test.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "11.2.15",
+    "@nestjs/core": "11.2.15",
+    "@nestjs/platform-express": "11.2.15",
+    "express": "5.3.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "@lucide/vue": "1.96.0",
+    "@playwright/test": "1.66.1",
+    "@types/express": "5.0.6",
+    "@types/node": "22.20.8",
+    "@types/supertest": "7.2.1",
+    "@vitejs/plugin-vue": "6.1.2",
+    "prettier": "3.10.3",
+    "supertest": "7.3.2",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vue": "3.5.48",
+    "vue-tsc": "3.4.4"
+  }
+}
