@@ -26,7 +26,12 @@ test(
             message: { role: 'assistant', content: 'transport check' },
           },
         ],
-        usage: { prompt_tokens: 124, completion_tokens: 2, total_tokens: 126 },
+        usage: {
+          prompt_tokens: 124,
+          completion_tokens: 2,
+          total_tokens: 126,
+          prompt_tokens_details: { cached_tokens: requests.length === 2 ? 36 : 0 },
+        },
       };
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(result));
@@ -68,6 +73,7 @@ test(
     assert.equal(withContext.trace.steps[0]?.skillLoaded, true);
     assert.equal(withContext.trace.steps[0]?.memoryLoaded, true);
     assert.deepEqual(withContext.trace.steps[0]?.tools, ['todo_list']);
+    assert.deepEqual(clean.trace.usage, { input: 124, output: 2, cached: 36 });
     assert.equal(clean.trace.steps[0]?.memoryLoaded, false);
     assert.equal(clean.trace.steps[0]?.skillLoaded, false);
     assert.deepEqual(clean.trace.steps[0]?.tools, []);

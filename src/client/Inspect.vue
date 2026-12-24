@@ -160,7 +160,10 @@ function displayAnswer(value: string) {
           <span>Tokens</span
           ><b
             >{{ format(cell.trace.usage?.input ?? null) }} in ·
-            {{ format(cell.trace.usage?.output ?? null) }} out</b
+            {{ format(cell.trace.usage?.output ?? null) }} out
+            <template v-if="cell.trace.usage?.cached != null">
+              · {{ format(cell.trace.usage.cached) }} cached input</template
+            ></b
           >
         </div>
         <div v-for="step in cell.trace.steps" :key="step.turn" class="trace-step">

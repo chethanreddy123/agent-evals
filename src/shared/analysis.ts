@@ -140,6 +140,10 @@ export function metrics(run: Experiment, side: Side) {
   return {
     count: cells.length,
     passes: cells.filter((c) => c.score?.pass).length,
+    cached:
+      allUsage && cells.every((c) => c.trace!.usage!.cached !== null)
+        ? cells.reduce((s, c) => s + c.trace!.usage!.cached!, 0)
+        : null,
     median: times.length ? quantile(times, 0.5) : null,
     p95: times.length ? quantile(times, 0.95) : null,
     input: allUsage ? cells.reduce((s, c) => s + c.trace!.usage!.input, 0) : null,

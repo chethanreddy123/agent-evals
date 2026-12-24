@@ -63,6 +63,10 @@ const completion = z.object({
       completion_tokens: count,
       prompt_tokens_details: z.object({ cached_tokens: count.optional() }).nullish(),
     })
+    .refine(
+      (u) => (u.prompt_tokens_details?.cached_tokens ?? 0) <= u.prompt_tokens,
+      'Invalid cache count',
+    )
     .nullish(),
 });
 function respond(res: ServerResponse, status: number, object: unknown) {

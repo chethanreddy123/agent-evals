@@ -106,6 +106,9 @@ const ids = computed(() => props.run.spec.tasks.map((t) => t.id));
           </div>
           <div>
             <span>Input tokens</span><b>{{ format(m.input) }}</b>
+            <small v-if="m.cached !== null" class="muted"
+              >Includes {{ format(m.cached) }} cached</small
+            >
           </div>
           <div>
             <span>Output tokens</span><b>{{ format(m.output) }}</b>

@@ -19,7 +19,9 @@ const usageFile = z.object({
   session_id: z.string().min(1).max(128),
   model: z.string(),
   api_calls: z.number().int().positive(),
-  input_tokens: z.number().nonnegative().nullish(),
+  input_tokens: z.number().int().nonnegative().nullish(),
+  cache_read_tokens: z.number().int().nonnegative().nullish(),
+  cache_write_tokens: z.number().int().nonnegative().nullish(),
   output_tokens: z.number().nonnegative().nullish(),
 });
 
@@ -196,9 +198,15 @@ export class Hermes implements Inference {
         );
       gateway.verifyOutput(answer);
       const totals = totalUsage(gateway.steps);
+      // Chat usage includes cached prompt tokens. Hermes separates fresh
+      // input and cache reads. Check both buckets and never charge twice.
+      const cached = usage.data.cache_read_tokens ?? 0;
       if (
         totals &&
-        (usage.data.input_tokens !== totals.input || usage.data.output_tokens !== totals.output)
+        (cached !== (totals.cached ?? 0) ||
+          (usage.data.cache_write_tokens ?? 0) !== 0 ||
+          usage.data.input_tokens !== totals.input - cached ||
+          usage.data.output_tokens !== totals.output)
       )
         throw new EngineError('invalid', 'Provider and Hermes token counts disagree.');
       return {
