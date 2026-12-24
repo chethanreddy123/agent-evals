@@ -1,0 +1,94 @@
+# Design decisions
+
+## Start with a customer decision
+
+A dispatcher gets this message.
+
+> Is Tuesday at 3 available? Just checking with my partner.
+
+A desk might send times, propose a change or actually move the visit. That last step needs permission. A correct-sounding response can still trigger the wrong write. The sample therefore scores a proposed route and a separate permission flag. It never touches a calendar.
+
+[HighLevel's public appointment workflow](https://help.gohighlevel.com/support/solutions/articles/155000009062-cancel-and-reschedule-appointments-with-conversation-ai) motivated the scenario. The messages, policies and labels here are fictional. The evaluator knows nothing about calendars. A different team can import its own inputs and checks.
+
+## How a comparison runs
+
+```mermaid
+flowchart TD
+    A[Vue 3 workbench] -->|Validated definition + request key| B[NestJS API]
+    B --> C[Experiment coordinator]
+    C -->|Persist plan and transitions| D[(SQLite)]
+    C -->|One prompt and configuration| E[Fresh Hermes process]
+    E -->|Chat requests| F[Local model adapter]
+    F -->|Pinned model and call budget| G[Local inference]
+    G --> F
+    F -->|Reply or allowed tool request| E
+    E -->|Final answer and usage| H[Check against transport trace]
+    H -->|Verified answer| I[Deterministic scorer]
+    H -->|Engine failure| D
+    I -->|Rule outcomes| D
+    D -->|Snapshot through the API| A
+    A --> J[Paired comparison and run inspector]
+    D -->|Original outputs| K[Rescore as a new experiment]
+    K --> I
+```
+
+| Decision | Reason | Trade-off |
+| --- | --- | --- |
+| Store one definition and the full execution plan before model calls | A lost connection does not lose completed answers or silently start a new test. | Results take local disk space. |
+| Run two agents sequentially per task | Bound memory and avoid two requests competing for a laptop GPU. Alternate which agent goes first and reverse on the next repeat. | Less throughput. Shared prefix caches can still affect timing. |
+| Start Hermes from an empty directory for every answer | Conversations, memories and task lists cannot intentionally carry over to the next case. | Includes process startup in latency. |
+| Inspect the model request at a local adapter | The selected skill must actually arrive in the system text. Capture the offered tools, model, usage and completion status. | Limited to the supported non-streaming chat protocol. |
+| Score typed outputs without a judge model | A reviewer can reproduce every failure and change a rule without calling the model. | A factually sound paraphrase may fail an exact check. |
+| Review changes at task level | One refusal with a dangerous write can be more important than several correct bookings. | Critical policy and labels require domain review. |
+
+## What Hermes receives
+
+[The runner](../src/server/hermes.ts) starts the [Hermes CLI](https://github.com/NousResearch/hermes-agent/tree/6e07eb48387044dbcaf12490931c2b8ca7ec8653) in one-shot mode. It uses an argument array without a shell, a disposable home, per-run configuration and a small environment allowlist. The operator supplies model endpoints and prices at startup. A task cannot set a URL, pass an API key or choose an executable.
+
+| Setting | What changes |
+| --- | --- |
+| Model | A label resolves to a server-side model identifier and revision. Both selected models must be advertised by the local server. |
+| Skill | A nonempty playbook becomes a native `skills/desk-rule/SKILL.md`, explicitly preloaded with `--skills`. |
+| Memory | A nonempty snapshot becomes `memories/MEMORY.md` in the otherwise new profile. This tests knowledge supplied before a run. |
+| Tools | No tool schema by default. The only opt-in capability is Hermes's temporary `todo_list`. Never expose shell, calendar, email or browser tools. |
+
+The runner passes just the shared instructions, an input delimiter and the task input as the user message. Labels, critical flags, scoring rules and explanations stay in the evaluator. Authors can leak information through their own prompts, so review skills and inputs for accidental answer keys.
+
+The [adapter](../src/server/model-boundary.ts) uses a short-lived token on a loopback port. It checks the requested model and user input, normalizes the randomized workspace path in the Hermes system text, checks loaded context and forwards an allowed tool schema only when selected. It limits calls and response size. It never executes tools itself. Hermes handles a permitted task-list action.
+
+Before grading, the evaluator checks the CLI completion record, model, call count and final answer against the observed response. When usage is available, the provider's input total must equal fresh input plus cache reads. [Hermes separates those buckets](https://github.com/NousResearch/hermes-agent/blob/6e07eb48387044dbcaf12490931c2b8ca7ec8653/agent/usage_pricing.py). Adding cached input to a provider's inclusive total a second time would overstate cost.
+
+## What counts as a pass
+
+[The grader](../src/shared/score.ts) returns the expected value, observed value and pass flag for each check. All checks must pass.
+
+- **JSON** compares 1–12 expected scalar fields by value and type. In strict mode, additional fields fail. Invalid syntax, duplicate keys, Markdown fences and extra prose fail.
+- **Exact text** trims the outer whitespace and optionally ignores case.
+- **Phrases** requires each listed substring and forbids every excluded one. It does not infer meaning, negation, synonyms or word boundaries.
+
+A nonempty answer that fails a check is a scored failure. A missing answer, provider error, disabled tool call, timeout, truncated response or unverified completion is unscored. Both are inspectable. Any unscored cell withholds the comparison. This is conservative. An agent repeatedly hitting its call limit deserves investigation, even if no score is computed.
+
+## Evidence and confidence
+
+For each task, take the mean binary pass score across repeats for each agent. Subtract the baseline from the candidate. Average those paired differences with equal weight per task. A gain of 0.10 means ten percentage points. Repeats help identify instability. They do not create more distinct customer problems.
+
+[The analysis](../src/shared/analysis.ts) keeps both agents and all repeats together while resampling task IDs with replacement 10,000 times. It reports the 2.5th and 97.5th percentiles with linear interpolation and a fixed seed. If all differences are identical it withholds a degenerate interval. See the [paired bootstrap description](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html).
+
+The two-sided sign test asks how surprising the split between gains and losses would be if each changed task were equally likely to go either way. Among `n` changed tasks, double the lower binomial tail through the smaller count and cap at 1. Ties affect the mean but have no direction. For one binary outcome per task this is the [exact McNemar test](https://www.statsmodels.org/stable/generated/statsmodels.stats.contingency_tables.mcnemar.html). The test measures direction, the interval measures average magnitude. They can disagree.
+
+A direction is supported only if the 95% interval excludes zero and the sign test agrees at p < 0.05. The UI distinguishes a tie on every task from insufficient evidence, missing pairs and an offsetting mix of gains and losses. Any candidate miss on a critical case blocks release. A tie on this set cannot establish equivalence. Neither statistic is a probability of success in production.
+
+## Persistence and recovery
+
+- A UUID request key plus the normalized request digest protects retries. The same key and body return the original experiment. Reusing it for a different body conflicts.
+- SQLite stores the header and per-run cells. Short transactions update the affected cell and overall state together. WAL permits consistent reads. No network call holds an open data transaction.
+- A separate SQLite lock limits each data directory to one coordinator. The server rejects a second simultaneous live experiment. A browser refresh resumes observation through the experiment ID.
+- Cancellation marks unfinished cells and stops the runner. Two consecutive runner errors stop the rest of the batch. On restart, an interrupted run is never silently retried. A late response cannot overwrite a terminal state.
+- Rescoring creates another ID that points to the original. Agent settings, prompts, task order and repeats must match. The server recomputes grades from saved answers, retaining original traces. This is a sensitivity check, never fresh evidence.
+- The [recording verifier](../src/server/protocol.ts) checks the digest, plan, task pairing, session uniqueness, configuration flags, usage and recomputed grades. A digest helps detect file changes. It is not a signature and cannot prove independent authorship.
+
+## What would change before production
+
+This is a single-operator, local evaluation service. It has no tenant identity, cloud queue or hardened sandbox. Use a trusted device, trusted model server and synthetic inputs. Responses, prompts, policies, task IDs and tool observations persist in local storage and exported JSON. The inspector shows request fingerprints instead of full system prompts. No private chain of thought is needed.
+
+For a team, first introduce tenant isolation, authorization and retention controls. Then use isolated workers with an egress policy, idempotent leases and per-run cost ceilings. Add a fixed holdout sampled by real traffic and risk level, adjudicate disputed labels and validate a prospective release in shadow mode. Track unsafe writes separately from average routing accuracy. A second experiment that tests the same policy supplied inline would isolate the effect of the skill delivery mechanism.

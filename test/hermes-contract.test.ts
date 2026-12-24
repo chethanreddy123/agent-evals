@@ -22,15 +22,28 @@ test(
         choices: [
           {
             index: 0,
-            finish_reason: 'stop',
-            message: { role: 'assistant', content: 'transport check' },
+            finish_reason: requests.length === 1 ? 'tool_calls' : 'stop',
+            message:
+              requests.length === 1
+                ? {
+                    role: 'assistant',
+                    content: null,
+                    tool_calls: [
+                      {
+                        id: 'call_list',
+                        type: 'function',
+                        function: { name: 'todo_list', arguments: '{}' },
+                      },
+                    ],
+                  }
+                : { role: 'assistant', content: 'transport check' },
           },
         ],
         usage: {
           prompt_tokens: 124,
           completion_tokens: 2,
           total_tokens: 126,
-          prompt_tokens_details: { cached_tokens: requests.length === 2 ? 36 : 0 },
+          prompt_tokens_details: { cached_tokens: requests.length >= 2 ? 36 : 0 },
         },
       };
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -77,9 +90,14 @@ test(
     assert.equal(clean.trace.steps[0]?.memoryLoaded, false);
     assert.equal(clean.trace.steps[0]?.skillLoaded, false);
     assert.deepEqual(clean.trace.steps[0]?.tools, []);
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 3);
+    assert.equal(withContext.trace.steps.length, 2);
+    assert.deepEqual(withContext.trace.steps[0]?.calls, [{ name: 'todo_list', arguments: '{}' }]);
+    assert.equal(withContext.trace.steps[1]?.observations.length, 1);
+    assert.equal(JSON.parse(requests[1]!).messages.at(-1).role, 'tool');
+    assert.deepEqual(withContext.trace.usage, { input: 248, output: 4, cached: 36 });
     assert.match(requests[0]!, /Office rule A7/);
-    assert.doesNotMatch(requests[1]!, /Office rule A7|desk-rule|todo_list.*function/);
+    assert.doesNotMatch(requests[2]!, /Office rule A7|desk-rule|todo_list.*function/);
     assert.notEqual(clean.trace.session, withContext.trace.session);
     assert.equal(clean.trace.promptHash, withContext.trace.promptHash);
   },
