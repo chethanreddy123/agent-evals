@@ -25,7 +25,7 @@ if (
   writeFileSync(stamp, key);
 }
 npm('run', 'build');
-if (process.argv.includes('--live') && !process.env.EVAL_BACKEND) {
+if (process.argv.includes('--live')) {
   const live = await import(pathToFileURL(resolve('dist/scripts/live.mjs')).href);
   await live.launch();
 }
