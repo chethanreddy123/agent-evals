@@ -56,6 +56,17 @@ test('review paired outputs, failures and request trace from the keyboard', asyn
   await expect(item).toBeFocused();
 });
 
+test('drill from a false approval count to the affected cases', async ({ page }) => {
+  await open(page);
+  await button(page, 'Diagnostics').click();
+  await noMajorAccessibilityIssues(page);
+  const target = button(page, /Routing skill write Expected false, returned true/);
+  await expect(target).toContainText('7 / 19');
+  await target.click();
+  await expect(page.locator('dialog')).toContainText('Task 1 of 7');
+  await expect(page.locator('.output').last()).toContainText('Got true');
+});
+
 test('search, export and reload retain the recorded source', async ({ page }) => {
   await open(page);
   const search = page.getByRole('searchbox');
@@ -154,7 +165,7 @@ for (const width of [360, 768, 1360]) {
   test('no horizontal page overflow at ' + width + 'px', async ({ page }) => {
     await page.setViewportSize({ width, height: 810 });
     await open(page);
-    for (const tab of ['Results', 'Task set', 'Configurations', 'Execution']) {
+    for (const tab of ['Results', 'Diagnostics', 'Task set', 'Configurations', 'Execution']) {
       await button(page, tab).click();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
       expect(overflow, tab).toBe(false);

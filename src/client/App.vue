@@ -15,6 +15,7 @@ import {
   SlidersHorizontal,
   ListChecks,
   ChartNoAxesCombined,
+  ScanSearch,
   Check,
   RotateCw,
   Copy,
@@ -27,6 +28,7 @@ import type { Experiment, Library, RequestSpec, Side, Spec } from '../shared/con
 import { compare } from '../shared/analysis.js';
 import { api, busy, dateText, deepCopy, diff, errorText, statusLabel } from './ui.js';
 import Results from './Results.vue';
+import Diagnostics from './Diagnostics.vue';
 import RunDetails from './RunDetails.vue';
 import Inspect from './Inspect.vue';
 import Builder from './Builder.vue';
@@ -34,9 +36,10 @@ import Sheet from './Sheet.vue';
 import Method from './Method.vue';
 import mark from './mark.svg';
 
-type Tab = 'results' | 'tasks' | 'config' | 'execution';
+type Tab = 'results' | 'tasks' | 'config' | 'execution' | 'diagnostics';
 const tabs = [
   { id: 'results', title: 'Results', icon: ChartNoAxesCombined },
+  { id: 'diagnostics', title: 'Diagnostics', icon: ScanSearch },
   { id: 'tasks', title: 'Task set', icon: ListChecks },
   { id: 'config', title: 'Configurations', icon: SlidersHorizontal },
   { id: 'execution', title: 'Execution', icon: Activity },
@@ -328,6 +331,7 @@ onBeforeUnmount(() => {
         @config="tab = 'config'"
         @execution="tab = 'execution'"
       />
+      <Diagnostics v-else-if="tab === 'diagnostics'" :run="run" :stats="stats" @inspect="inspect" />
       <RunDetails v-else :view="tab" :run="run" @inspect="inspect" />
     </template>
     <section v-else-if="library" class="card empty first">
