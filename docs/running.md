@@ -9,6 +9,8 @@ The supplied recording is loaded on first use, checked on each startup and clear
 - To compare an existing workflow, choose **New experiment → Use this experiment**. Change one agent setting, review the number of calls and start the run.
 - To change scoring alone, choose **Rescore**. Try the rule on a pasted response first. The new result points back to its source. Export the changed definition and review it separately from the original experiment.
 - To author your own suite, choose **New experiment → Start blank**. Add tasks or import a file shaped like [the supplied JSON](../sample/appointments.json). **Save JSON** exports the definition. **Export** from a result includes the traces and answers as well.
+- For a short live run, import [quick-check.json](../sample/quick-check.json). It contains two cases selected after the study. Its four attempts are separate from the recorded comparison.
+- **Diagnostics** counts distinct cases. A repeated miss counts once. Open a count to see the filtered cases and the first failing repeat. A false approval uses only cases where the expected Boolean was false. Invalid JSON appears separately.
 - Review **Configurations** for the changed factors. **Execution** shows latency, token totals, prices and individual attempts. A click on the task name opens a side-by-side inspection.
 
 ## Live on Apple silicon

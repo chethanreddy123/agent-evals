@@ -35,6 +35,24 @@ test('the committed recording reproduces the published result from the original 
   }
 });
 
+test('the short demo uses separate sessions and only the two stated examples', () => {
+  const demo = JSON.parse(readFileSync('evidence/walkthrough.json', 'utf8')) as typeof data;
+  assert.equal(digest(demo.run), demo.sha256);
+  assert.ok(verifyRecording(demo.run));
+  assert.deepEqual(demo.run.spec, readSpec('sample/quick-check.json'));
+  assert.equal(demo.run.cells.length, 4);
+  assert.notEqual(demo.run.id, data.run.id);
+  const originalSessions = new Set(data.run.cells.map((c) => c.trace!.session));
+  for (const cell of demo.run.cells) assert.ok(!originalSessions.has(cell.trace!.session));
+  for (const task of demo.run.spec.tasks)
+    assert.deepEqual(
+      task,
+      data.run.spec.tasks.find((t) => t.id === task.id),
+    );
+  assert.deepEqual(demo.run.spec.candidate, data.run.spec.candidate);
+  assert.deepEqual(demo.run.spec.baseline, data.run.spec.baseline);
+});
+
 test('diagnostics count distinct tasks and distinguish a wrong field from a false approval', () => {
   const { rows } = compare(data.run);
   const findings = diagnose(rows);
