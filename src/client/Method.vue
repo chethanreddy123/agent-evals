@@ -61,8 +61,8 @@ defineEmits<{ close: [] }>();
       <section class="chunk">
         <h3>How consistent is the direction?</h3>
         <p v-if="s.p !== null">
-          Of {{ s.gains + s.losses }} tasks that changed, {{ s.gains }} favored the candidate and
-          {{ s.losses }} favored the baseline. A two-sided exact sign test gives
+          The candidate led on {{ s.gains }} {{ s.gains === 1 ? 'task' : 'tasks' }} and the baseline
+          led on {{ s.losses }}. A two-sided exact sign test gives
           <strong>p {{ s.p < 0.001 ? '' : '= ' }}{{ probability(s.p) }}</strong
           >.
         </p>

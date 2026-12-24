@@ -491,7 +491,8 @@ watch(
       <article class="card panel">
         <h2>{{ spec.name }}</h2>
         <p class="muted">
-          {{ spec.tasks.length }} tasks × 2 configurations × {{ spec.repeats }} repeats ·
+          {{ spec.tasks.length }} {{ spec.tasks.length === 1 ? 'task' : 'tasks' }} × 2
+          configurations × {{ spec.repeats }} {{ spec.repeats === 1 ? 'run' : 'runs' }} each ·
           {{ total }} {{ isReview ? 'stored answers' : 'Hermes runs' }}
         </p>
         <div class="two-up">

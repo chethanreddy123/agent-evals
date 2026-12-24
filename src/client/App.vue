@@ -362,7 +362,10 @@ onBeforeUnmount(() => {
           <p>{{ dateText(e.createdAt) }}</p>
           <span class="tiny"
             >{{ e.sample ? 'Recorded example' : e.mode === 'rescore' ? 'Rescored' : 'Live run' }} ·
-            {{ e.tasks }} tasks · {{ e.finished }}/{{ e.total }} runs</span
+            {{ e.tasks }} {{ e.tasks === 1 ? 'task' : 'tasks' }} · {{ e.finished }}/{{
+              e.total
+            }}
+            runs</span
           >
         </div>
         <strong>{{

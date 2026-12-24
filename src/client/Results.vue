@@ -370,7 +370,9 @@ const risk = computed(() => props.stats.critical.length > 0);
         </button>
       </div>
       <div class="table-foot">
-        <span>{{ visible.length }} of {{ stats.rows.length }} tasks</span
+        <span
+          >{{ visible.length }} of {{ stats.rows.length }}
+          {{ stats.rows.length === 1 ? 'task' : 'tasks' }}</span
         ><span>{{
           busy(run.status) ? 'Updates as each run finishes' : 'Select a task to inspect its runs'
         }}</span>
