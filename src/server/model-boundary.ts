@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import type { Config, Runtime, Step, Usage, Failure } from '../shared/contract.js';
+import type { Config, Runtime, Step, Failure } from '../shared/contract.js';
 import type { Backend, Binding } from './settings.js';
 import { digest } from './protocol.js';
 
@@ -84,15 +84,6 @@ async function readLimited(input: AsyncIterable<Uint8Array>) {
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
-}
-export function totalUsage(steps: Step[]): Usage | null {
-  if (!steps.length || steps.some((s) => !s.usage)) return null;
-  const sum = (field: keyof Usage) => steps.reduce((n, s) => n + (s.usage![field] ?? 0), 0);
-  return {
-    input: sum('input'),
-    output: sum('output'),
-    cached: steps.every((s) => s.usage!.cached !== null) ? sum('cached') : null,
-  };
 }
 export interface CallOptions {
   backend: Backend;

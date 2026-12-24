@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { Config, Runtime, Trace } from '../shared/contract.js';
-import { ModelBoundary, EngineError, totalUsage } from './model-boundary.js';
+import { ModelBoundary, EngineError } from './model-boundary.js';
 import type { Settings } from './settings.js';
-import { digest } from './protocol.js';
+import { digest, totalUsage } from './protocol.js';
 
 export type Outcome = { answer: string; trace: Trace };
 export interface Inference {
@@ -144,6 +144,11 @@ async function prepare(
     NO_COLOR: '1',
     PYTHONNOUSERSITE: '1',
     HERMES_NO_UPDATE_CHECK: '1',
+    // Keep optional provider installations out of the measured path.
+    HERMES_DISABLE_LAZY_INSTALLS: '1',
+    UV_OFFLINE: '1',
+    PIP_NO_INDEX: '1',
+    AWS_EC2_METADATA_DISABLED: 'true',
     HTTP_PROXY: 'http://127.0.0.1:1',
     HTTPS_PROXY: 'http://127.0.0.1:1',
     NO_PROXY: '127.0.0.1,localhost',

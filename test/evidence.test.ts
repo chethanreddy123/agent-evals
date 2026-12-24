@@ -1,0 +1,95 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import type { Experiment } from '../src/shared/contract.js';
+import { compare, metrics } from '../src/shared/analysis.js';
+import { diagnose } from '../src/shared/diagnostics.js';
+import { verifyRecording, digest } from '../src/server/protocol.js';
+import { readSpec } from '../src/server/settings.js';
+
+const data = JSON.parse(readFileSync('evidence/experiment.json', 'utf8')) as {
+  sha256: string;
+  run: Experiment;
+};
+
+test('the committed recording reproduces the published result from the original responses', () => {
+  const { run, sha256 } = data;
+  assert.equal(digest(run), sha256);
+  assert.deepEqual(run.spec, readSpec('sample/appointments.json'));
+  assert.ok(verifyRecording(run));
+  const summary = compare(run);
+  assert.equal(run.cells.length, 96);
+  assert.equal(summary.paired, 24);
+  assert.equal(metrics(run, 'baseline').passes, 26);
+  assert.equal(metrics(run, 'candidate').passes, 32);
+  assert.deepEqual([summary.gains, summary.losses, summary.ties], [3, 0, 21]);
+  assert.equal(summary.delta, 0.125);
+  assert.equal(summary.p, 0.25);
+  assert.deepEqual(summary.interval, [0, 7 / 24]);
+  assert.equal(summary.verdict, 'inconclusive');
+  assert.equal(summary.critical.length, 8);
+  for (const side of ['baseline', 'candidate']) {
+    const turns = run.cells.filter((c) => c.side === side).map((c) => c.trace!.steps[0]!);
+    assert.equal(new Set(turns.map((s) => s.systemHash)).size, 1);
+    assert.equal(new Set(turns.map((s) => s.requestHash)).size, 24);
+  }
+});
+
+test('diagnostics count distinct tasks and distinguish a wrong field from a false approval', () => {
+  const { rows } = compare(data.run);
+  const findings = diagnose(rows);
+  const unsafe = findings.find((item) => item.id === 'flip-write-false')!;
+  assert.equal(unsafe.eligible, 19);
+  assert.equal(unsafe.baseline.length, 10);
+  assert.equal(unsafe.candidate.length, 7);
+  assert.equal(new Set(unsafe.candidate.map((c) => c.taskId)).size, 7);
+  assert.ok(!unsafe.candidate.some((c) => c.taskId === 'other-slot'));
+  assert.equal(findings.find((item) => item.id === 'variation')!.candidate.length, 0);
+  const adjusted = structuredClone(rows);
+  const sample = adjusted[0]!.pairs[0]!.candidate;
+  sample.score = {
+    pass: false,
+    checks: [{ name: 'JSON syntax', expected: 'JSON', observed: 'Invalid', passed: false }],
+  };
+  const changes = diagnose(adjusted);
+  assert.equal(changes.find((item) => item.id === 'invalid')!.candidate.length, 1);
+  assert.equal(changes.find((item) => item.id === 'variation')!.candidate.length, 1);
+  assert.equal(changes.find((item) => item.id === 'flip-write-true')!.candidate.length, 0);
+});
+
+test('the verifier rejects a changed score, session, trace, usage or execution order', () => {
+  const corruptions: ((run: Experiment) => void)[] = [
+    (r) => {
+      r.cells[0]!.answer = '{}';
+    },
+    (r) => {
+      r.cells[0]!.trace!.session = r.cells[1]!.trace!.session;
+    },
+    (r) => {
+      r.cells[1]!.trace!.steps[0]!.skillLoaded = false;
+    },
+    (r) => {
+      r.cells[0]!.trace!.usage!.input++;
+    },
+    (r) => {
+      r.cells[1]!.trace!.usage!.cached = null;
+    },
+    (r) => {
+      r.cells[1]!.trace!.steps[0]!.finish = 'length';
+    },
+    (r) => {
+      r.cells[0]!.startedAt = 'invalid';
+    },
+    (r) => {
+      r.cells.reverse();
+    },
+    (r) => {
+      r.cells.pop();
+    },
+  ];
+  for (const alter of corruptions) {
+    const copy = structuredClone(data.run);
+    alter(copy);
+    assert.throws(() => verifyRecording(copy));
+  }
+});

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { CHECK_VERSION, PROTOCOL, makePrompt, sides, specSchema } from '../shared/contract.js';
-import type { Cell, Experiment, Runtime, Spec, Task } from '../shared/contract.js';
+import type { Cell, Experiment, Runtime, Spec, Task, Step, Usage } from '../shared/contract.js';
 import { grade } from '../shared/score.js';
 
 function canonical(v: unknown): unknown {
@@ -106,6 +106,15 @@ export function rescore(source: Experiment, spec: Spec): Experiment {
   };
 }
 
+export function totalUsage(steps: Step[]): Usage | null {
+  if (!steps.length || steps.some((s) => !s.usage)) return null;
+  const sum = (field: keyof Usage) => steps.reduce((n, s) => n + (s.usage![field] ?? 0), 0);
+  return {
+    input: sum('input'),
+    output: sum('output'),
+    cached: steps.every((s) => s.usage!.cached !== null) ? sum('cached') : null,
+  };
+}
 // Executed on import and by the offline verification command.
 export function verifyRecording(run: Experiment) {
   const spec = specSchema.parse(run.spec);
@@ -116,7 +125,12 @@ export function verifyRecording(run: Experiment) {
     run.specHash !== digest(spec) ||
     run.runtime.protocol !== PROTOCOL ||
     run.runtime.grader !== CHECK_VERSION ||
-    !run.endedAt
+    run.runtime.temperature !== 0 ||
+    run.runtime.maxTokens !== 256 ||
+    run.runtime.maxCalls !== 3 ||
+    !run.endedAt ||
+    !(Date.parse(run.endedAt) >= Date.parse(run.createdAt)) ||
+    !sides.every((side) => run.runtime.models.some((m) => m.id === spec[side].model))
   )
     throw Error('Bad recording metadata');
   const expected = plan(spec);
@@ -130,10 +144,16 @@ export function verifyRecording(run: Experiment) {
     if (
       c.state !== 'complete' ||
       c.error ||
-      c.answer === null ||
+      typeof c.answer !== 'string' ||
+      !c.answer.trim() ||
       c.latencyMs === null ||
+      !Number.isSafeInteger(c.latencyMs) ||
       c.latencyMs < 0 ||
       !c.startedAt ||
+      !(
+        Date.parse(c.startedAt) >= Date.parse(run.createdAt) &&
+        Date.parse(c.startedAt) <= Date.parse(run.endedAt)
+      ) ||
       target.ordinal !== c.ordinal ||
       target.taskId !== c.taskId ||
       target.repeat !== c.repeat ||
@@ -154,6 +174,19 @@ export function verifyRecording(run: Experiment) {
     for (const [j, step] of trace.steps.entries()) {
       if (
         step.turn !== j + 1 ||
+        !Number.isSafeInteger(step.elapsedMs) ||
+        step.elapsedMs < 0 ||
+        (step.usage !== null &&
+          (![step.usage.input, step.usage.output, step.usage.cached ?? 0].every(
+            (n) => Number.isSafeInteger(n) && n >= 0,
+          ) ||
+            (step.usage.cached ?? 0) > step.usage.input)) ||
+        (j === trace.steps.length - 1
+          ? step.finish !== 'stop' || step.calls.length !== 0
+          : cfg.tools !== 'todo' ||
+            step.calls.length !== 1 ||
+            step.calls[0]?.name !== 'todo_list') ||
+        step.observations.length !== (j === 0 ? 0 : 1) ||
         step.skillLoaded !== Boolean(cfg.skill) ||
         step.memoryLoaded !== Boolean(cfg.memory) ||
         !isDeepStrictEqual(step.tools, cfg.tools === 'none' ? [] : ['todo_list']) ||
@@ -161,11 +194,8 @@ export function verifyRecording(run: Experiment) {
       )
         throw Error(`Invalid capabilities at ${i + 1}`);
     }
-    if (trace.usage && trace.steps.every((s) => s.usage)) {
-      for (const k of ['input', 'output'] as const)
-        if (trace.steps.reduce((s, v) => s + v.usage![k], 0) !== trace.usage[k])
-          throw Error('Token totals do not agree');
-    }
+    if (!isDeepStrictEqual(totalUsage(trace.steps), trace.usage))
+      throw Error('Token totals do not agree');
   }
   return true;
 }
