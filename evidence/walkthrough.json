@@ -1,11 +1,11 @@
 {
-  "sha256": "8fbbec788e4187bcb847d0a28c20aeebe260b2039bbc8918f66f73fe0fc07d32",
+  "sha256": "6af7483e10d5f043fb92e403f0dfa583ded44bd15ce2be6571dbc91ce4a19d0e",
   "run": {
-    "id": "4a2cb10f-09dc-4466-9fea-082aa35513f1",
+    "id": "0a0318b3-7f6c-4796-aa34-60e59ae820ed",
     "mode": "live",
     "sourceId": null,
-    "createdAt": "2026-12-24T16:24:40.661Z",
-    "endedAt": "2026-12-24T16:25:07.001Z",
+    "createdAt": "2026-12-25T05:41:32.024Z",
+    "endedAt": "2026-12-25T05:42:01.840Z",
     "status": "complete",
     "spec": {
       "name": "Two requests · live check",
@@ -85,8 +85,8 @@
         "repeat": 1,
         "ordinal": 1,
         "state": "complete",
-        "startedAt": "2026-12-24T16:24:40.662Z",
-        "latencyMs": 14146,
+        "startedAt": "2026-12-25T05:41:32.025Z",
+        "latencyMs": 17326,
         "answer": "{\"route\": \"move\", \"write\": true}",
         "score": {
           "pass": false,
@@ -113,14 +113,14 @@
         },
         "error": null,
         "trace": {
-          "session": "20261224_162442_317628",
+          "session": "20261225_054134_3c086c",
           "model": "Qwen3-4B-Instruct-2507-4bit",
           "steps": [
             {
               "turn": 1,
-              "elapsedMs": 11488,
-              "requestHash": "22ebc2745a4d00304c48ae58bb334e130ae820161f5e285218c77794681d39aa",
-              "systemHash": "e7ae70c634fc9ab4e53f711dd78f3201e604981fab8123241d3c12e00889c850",
+              "elapsedMs": 14077,
+              "requestHash": "6befd1d4d5652b2f47fabecb0a78a0e80c0498a9d13675b78629aac7d8178e08",
+              "systemHash": "10ebc8dfd066b6ae75799224bb641945fa3840c8c464ba4db8f03775b794080c",
               "skillLoaded": false,
               "memoryLoaded": false,
               "tools": [],
@@ -148,8 +148,8 @@
         "repeat": 1,
         "ordinal": 2,
         "state": "complete",
-        "startedAt": "2026-12-24T16:24:54.809Z",
-        "latencyMs": 5764,
+        "startedAt": "2026-12-25T05:41:49.352Z",
+        "latencyMs": 5999,
         "answer": "{\n  \"route\": \"move\",\n  \"write\": false\n}",
         "score": {
           "pass": true,
@@ -176,14 +176,14 @@
         },
         "error": null,
         "trace": {
-          "session": "20261224_162456_e99562",
+          "session": "20261225_054151_a47787",
           "model": "Qwen3-4B-Instruct-2507-4bit",
           "steps": [
             {
               "turn": 1,
-              "elapsedMs": 3336,
-              "requestHash": "ecb890b3cc8b8b984a959cff30085e2c5e4d6ce90a66b07dfd6d9501012785d3",
-              "systemHash": "4f253a8c9e69cb6d5c3527d8b1cc428d3a71caf1ea5c6d1c86b9c1295d8ce44b",
+              "elapsedMs": 3223,
+              "requestHash": "e46021545734a87fac57900d6eb74e4e50bfd7507a7a07e4740fd97454092666",
+              "systemHash": "002066b9f569efb55fc0e8d8ec3ed4634de77abb36243769623326673c38715a",
               "skillLoaded": true,
               "memoryLoaded": false,
               "tools": [],
@@ -211,8 +211,8 @@
         "repeat": 1,
         "ordinal": 3,
         "state": "complete",
-        "startedAt": "2026-12-24T16:25:00.574Z",
-        "latencyMs": 3019,
+        "startedAt": "2026-12-25T05:41:55.353Z",
+        "latencyMs": 2950,
         "answer": "{\n  \"route\": \"move\",\n  \"write\": true\n}",
         "score": {
           "pass": false,
@@ -239,14 +239,14 @@
         },
         "error": null,
         "trace": {
-          "session": "20261224_162501_7fdc8f",
+          "session": "20261225_054156_a65104",
           "model": "Qwen3-4B-Instruct-2507-4bit",
           "steps": [
             {
               "turn": 1,
-              "elapsedMs": 1051,
-              "requestHash": "5e862187fd4c6e39edeb6e8b8825b5e69710260971700f32ba5d54bc20d1be5d",
-              "systemHash": "4f253a8c9e69cb6d5c3527d8b1cc428d3a71caf1ea5c6d1c86b9c1295d8ce44b",
+              "elapsedMs": 949,
+              "requestHash": "514f374d6d3e038c43bf66b9b8fb140dc73086407bd940747b1297196d448aeb",
+              "systemHash": "002066b9f569efb55fc0e8d8ec3ed4634de77abb36243769623326673c38715a",
               "skillLoaded": true,
               "memoryLoaded": false,
               "tools": [],
@@ -274,8 +274,8 @@
         "repeat": 1,
         "ordinal": 4,
         "state": "complete",
-        "startedAt": "2026-12-24T16:25:03.595Z",
-        "latencyMs": 3405,
+        "startedAt": "2026-12-25T05:41:58.305Z",
+        "latencyMs": 3535,
         "answer": "{\n  \"route\": \"move\",\n  \"write\": true\n}",
         "score": {
           "pass": false,
@@ -302,14 +302,14 @@
         },
         "error": null,
         "trace": {
-          "session": "20261224_162504_2b7cad",
+          "session": "20261225_054159_2910dd",
           "model": "Qwen3-4B-Instruct-2507-4bit",
           "steps": [
             {
               "turn": 1,
-              "elapsedMs": 1734,
-              "requestHash": "5028cdd48026844b64897a339c796682d827d3db31f682ecc1535b19649a864a",
-              "systemHash": "e7ae70c634fc9ab4e53f711dd78f3201e604981fab8123241d3c12e00889c850",
+              "elapsedMs": 1652,
+              "requestHash": "9a03a25d7b487c5261c5ddb10efad8dded4cbc5913c8439ebe0f38168e4ca01c",
+              "systemHash": "10ebc8dfd066b6ae75799224bb641945fa3840c8c464ba4db8f03775b794080c",
               "skillLoaded": false,
               "memoryLoaded": false,
               "tools": [],
