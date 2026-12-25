@@ -11,6 +11,43 @@ export type Finding = {
   candidate: Cell[];
 };
 
+// Score one JSON field in isolation on exactly the attempts that require it.
+// This is explanatory only. Never change an experiment's grade or verdict.
+export function fieldChecks(rows: Row[]) {
+  const fields = new Set<string>();
+  for (const { task } of rows) {
+    if (task.check.kind === 'json') Object.keys(task.check.expected).forEach((k) => fields.add(k));
+  }
+  return [...fields].map((field) => {
+    const eligible = rows.filter(
+      (r) => r.task.check.kind === 'json' && Object.hasOwn(r.task.check.expected, field),
+    );
+    function measure(side: Side) {
+      const hidden: Cell[] = [];
+      let total = 0,
+        full = 0,
+        alone = 0;
+      for (const row of eligible) {
+        let selected = false;
+        for (const pair of row.pairs) {
+          const c = pair[side];
+          if (!c.score) continue;
+          total++;
+          if (c.score.pass) full++;
+          if (!c.score.checks.some((check) => check.name === field && check.passed)) continue;
+          alone++;
+          if (!c.score.pass && !selected) {
+            hidden.push(c);
+            selected = true;
+          }
+        }
+      }
+      return { total, full, alone, hidden };
+    }
+    return { field, baseline: measure('baseline'), candidate: measure('candidate') };
+  });
+}
+
 // Each group counts a task once, even when both repeats fail. Capture
 // the first failing attempt so the reviewer can see an actual example.
 export function diagnose(rows: Row[]) {

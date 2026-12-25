@@ -7,8 +7,14 @@ export default defineConfig({
     outDir: '../../dist/client',
     emptyOutDir: true,
     target: 'es2022',
-    assetsInlineLimit: 4096,
+    // The offline report reuses the exact production entry, including fonts.
+    assetsInlineLimit: 128 * 1024,
+    manifest: true,
+    license: true,
+    cssCodeSplit: false,
+    modulePreload: false,
     rollupOptions: {
+      output: { inlineDynamicImports: true },
       onwarn(warning, warn) {
         // Zod uses this token as prose in two comments rather than an optimizer hint.
         if (

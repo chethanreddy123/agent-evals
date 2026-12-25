@@ -123,6 +123,10 @@ test('abort an in-flight attempt and block a second expensive launch', async (t)
     },
   });
   const { body: one } = await create().expect(202);
+  await http
+    .get('/api/experiments/' + one.id + '/report')
+    .set(headers)
+    .expect(409);
   await create().expect(409);
   await http
     .post('/api/experiments/' + one.id + '/cancel')
@@ -132,6 +136,10 @@ test('abort an in-flight attempt and block a second expensive launch', async (t)
   const result = await get(one.id);
   assert.equal(result.status, 'cancelled');
   assert.ok(result.cells.every((c) => !c.score && c.state === 'cancelled'));
+  await http
+    .get('/api/experiments/' + one.id + '/report')
+    .set(headers)
+    .expect(409);
 });
 
 test('failed inference does not count as a failed task and repeated errors open the circuit', async (t) => {

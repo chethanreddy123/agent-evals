@@ -20,14 +20,17 @@ import {
   CircleX,
   ChevronDown,
 } from '@lucide/vue';
-import type { Experiment, Side } from '../shared/contract.js';
+import type { Cell, Experiment, Side } from '../shared/contract.js';
 import { sides } from '../shared/contract.js';
 import type { Comparison, Row } from '../shared/analysis.js';
-import { metrics } from '../shared/analysis.js';
-import { busy, rate, diff, oneLine, probability } from './ui.js';
+import { metrics, outcome } from '../shared/analysis.js';
+import { diagnose } from '../shared/diagnostics.js';
+import { busy, rate, diff, oneLine, probability, outcomeName } from './ui.js';
+import TaskMap from './TaskMap.vue';
 const props = defineProps<{ run: Experiment; stats: Comparison }>();
 const emit = defineEmits<{
   inspect: [ids: string[], id: string];
+  examples: [cells: Cell[]];
   method: [];
   config: [];
   execution: [];
@@ -53,7 +56,7 @@ const verdictCopy = computed(() => {
     ? 'The paired test and the interval favor the candidate. Validate on fresh traffic before release.'
     : 'The paired test and interval favor the baseline. Inspect regressions before shipping.';
 });
-type Filter = 'all' | 'gain' | 'loss' | 'same' | 'critical' | 'missing' | 'failed';
+type Filter = 'all' | ReturnType<typeof outcome> | 'critical' | 'failed';
 const filter = ref<Filter>('all');
 const query = ref('');
 const order = ref<'impact' | 'original' | 'title' | 'slow'>('impact');
@@ -61,7 +64,9 @@ const counts = computed(() => ({
   all: props.stats.rows.length,
   gain: props.stats.gains,
   loss: props.stats.losses,
-  same: props.stats.ties,
+  pass: props.stats.rows.filter((r) => outcome(r) === 'pass').length,
+  fail: props.stats.rows.filter((r) => outcome(r) === 'fail').length,
+  mixed: props.stats.rows.filter((r) => outcome(r) === 'mixed').length,
   critical: props.stats.critical.length,
   missing: props.stats.missing,
   failed: props.stats.rows.filter((r) => r.pairs.some((p) => p.candidate.score?.pass === false))
@@ -72,11 +77,13 @@ const filters = computed(() => {
     { key: 'all', label: 'All' },
     { key: 'gain', label: 'Improved' },
     { key: 'loss', label: 'Regressed' },
-    { key: 'same', label: 'Unchanged' },
-    { key: 'failed', label: 'Candidate misses' },
-    { key: 'critical', label: 'Critical misses' },
+    { key: 'pass', label: outcomeName.pass },
+    { key: 'fail', label: outcomeName.fail },
   ];
+  if (counts.value.mixed) items.push({ key: 'mixed', label: outcomeName.mixed });
   if (counts.value.missing) items.push({ key: 'missing', label: 'Unfinished' });
+  if (counts.value.failed) items.push({ key: 'failed', label: 'Candidate misses' });
+  if (counts.value.critical) items.push({ key: 'critical', label: 'Critical misses' });
   return items;
 });
 const perSide = computed(() => ({
@@ -102,9 +109,18 @@ const visible = computed(() => {
     if (filter.value === 'critical' && !props.stats.critical.includes(r.task.id)) return false;
     if (filter.value === 'failed' && !r.pairs.some((p) => p.candidate.score?.pass === false))
       return false;
-    if (!['all', 'critical', 'failed'].includes(filter.value) && filter.value !== r.outcome)
+    if (!['all', 'critical', 'failed'].includes(filter.value) && filter.value !== outcome(r))
       return false;
-    return [r.task.title, r.task.input, r.task.id].join(' ').toLowerCase().includes(match);
+    return (
+      !match ||
+      [
+        r.task.title,
+        r.task.input,
+        r.task.id,
+        r.task.rationale,
+        ...r.pairs.flatMap((p) => sides.map((k) => p[k].answer)),
+      ].some((v) => v?.toLowerCase().includes(match))
+    );
   });
   if (order.value === 'impact') list.sort((a, b) => rank(a) - rank(b));
   if (order.value === 'slow') list.sort((a, b) => durations(b) - durations(a));
@@ -117,13 +133,14 @@ function criticalOnly() {
   filter.value = 'critical';
   listEl.value?.scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
-const changeName = {
-  gain: 'Improved',
-  loss: 'Regressed',
-  same: 'Unchanged',
-  missing: 'Unfinished',
+const changeIcon = {
+  gain: ArrowUpRight,
+  loss: ArrowDownRight,
+  pass: Check,
+  fail: X,
+  mixed: Minus,
+  missing: Hourglass,
 };
-const changeIcon = { gain: ArrowUpRight, loss: ArrowDownRight, same: Minus, missing: Hourglass };
 const open = (row: Row) =>
   emit(
     'inspect',
@@ -142,6 +159,18 @@ const axis = computed(() =>
 );
 const pos = (v: number) => 50 + (v * 48) / axis.value;
 const risk = computed(() => props.stats.critical.length > 0);
+const criticalTotal = computed(() => props.stats.rows.filter((r) => r.task.critical).length);
+const falseApprovals = computed(() =>
+  props.run.status === 'complete'
+    ? diagnose(props.stats.rows).find((v) => v.id === 'flip-write-false')
+    : undefined,
+);
+function pendingLabel(r: Row, k: Side) {
+  const states = r.pairs.map((p) => p[k].state);
+  if (states.includes('error')) return 'Unscored';
+  if (states.includes('cancelled')) return 'Cancelled';
+  return states.includes('running') ? 'Running' : 'Queued';
+}
 </script>
 
 <template>
@@ -169,15 +198,21 @@ const risk = computed(() => props.stats.critical.length > 0);
     <section class="effect">
       <div class="block-label">
         Paired change
-        <button class="icon compact" aria-label="Explain paired change" @click="emit('method')">
-          <Info />
-        </button>
+        <span class="tiny flex">
+          <template v-if="stats.p !== null"
+            >p {{ stats.p < 0.001 ? '' : '= ' }}{{ probability(stats.p) }}</template
+          >
+          <button class="icon compact" aria-label="Explain paired change" @click="emit('method')">
+            <Info />
+          </button>
+        </span>
       </div>
       <div
         class="effect-number"
         :class="{ positive: (stats.delta ?? 0) > 0, negative: (stats.delta ?? 0) < 0 }"
       >
         {{ diff(stats.delta, false) }}<span v-if="stats.delta !== null"> pp</span>
+        <span v-if="stats.verdict === 'inconclusive'" class="uncertain">Inconclusive</span>
       </div>
       <div v-if="stats.interval" class="interval">
         <div
@@ -210,12 +245,7 @@ const risk = computed(() => props.stats.critical.length > 0);
       </p>
     </section>
     <section class="decision">
-      <div class="block-label">
-        Decision
-        <button v-if="stats.p !== null" class="text-button small" @click="emit('method')">
-          p {{ stats.p < 0.001 ? '' : '= ' }}{{ probability(stats.p) }} <Info />
-        </button>
-      </div>
+      <div class="block-label">Release decision</div>
       <h3 class="decision-title">
         <ShieldAlert v-if="risk" class="warning" /><ShieldCheck
           v-else-if="stats.verdict === 'better'"
@@ -224,14 +254,22 @@ const risk = computed(() => props.stats.critical.length > 0);
           v-else
           class="accent"
         />
-        {{ risk && run.status === 'complete' ? 'Hold for review' : verdictTitle[stats.verdict] }}
+        {{ risk && run.status === 'complete' ? 'Hold release' : verdictTitle[stats.verdict] }}
       </h3>
       <template v-if="risk && run.status === 'complete'">
         <p>
-          {{ verdictTitle[stats.verdict] }}. The candidate missed
-          {{ stats.critical.length }} critical {{ stats.critical.length === 1 ? 'task' : 'tasks' }}.
+          The candidate failed {{ stats.critical.length }} of {{ criticalTotal }} critical
+          {{ criticalTotal === 1 ? 'task' : 'tasks' }}.
         </p>
-        <button class="text-button" @click="criticalOnly">
+        <button
+          v-if="falseApprovals?.candidate.length"
+          class="text-button"
+          @click="emit('examples', falseApprovals.candidate)"
+        >
+          Inspect {{ falseApprovals.candidate.length }} false write
+          {{ falseApprovals.candidate.length === 1 ? 'approval' : 'approvals' }} <ArrowRight />
+        </button>
+        <button v-else class="text-button" @click="criticalOnly">
           Review critical misses <ArrowRight />
         </button>
       </template>
@@ -249,6 +287,12 @@ const risk = computed(() => props.stats.critical.length > 0);
         </button>
       </template>
     </section>
+    <TaskMap
+      v-if="run.status === 'complete' && stats.rows.length >= 4"
+      :rows="stats.rows"
+      :spec="run.spec"
+      @inspect="(ids, id) => emit('inspect', ids, id)"
+    />
   </div>
   <section ref="listEl" class="results-pane">
     <div class="list-heading">
@@ -260,7 +304,7 @@ const risk = computed(() => props.stats.critical.length > 0);
           ><Search /><input
             v-model="query"
             aria-label="Search tasks"
-            placeholder="Search tasks"
+            placeholder="Search tasks or answers"
             type="search"
         /></label>
         <label class="order"
@@ -294,7 +338,7 @@ const risk = computed(() => props.stats.critical.length > 0);
                 ><SlidersHorizontal />
               </button>
             </th>
-            <th>Change</th>
+            <th>Outcome</th>
             <th aria-label="Open" />
           </tr>
         </thead>
@@ -338,18 +382,12 @@ const risk = computed(() => props.stats.critical.length > 0);
                 <b v-if="r[side] !== null" class="mono"
                   >{{ scored(r, side) }}/{{ r.pairs.length }}</b
                 >
-                <span v-else class="tiny">{{
-                  r.pairs.some((p) => p[side].error)
-                    ? 'Unscored'
-                    : r.pairs.some((p) => p[side].state === 'running')
-                      ? 'Running'
-                      : 'Queued'
-                }}</span>
+                <span v-else class="tiny">{{ pendingLabel(r, side) }}</span>
               </div>
             </td>
             <td>
-              <span class="outcome" :class="r.outcome"
-                ><component :is="changeIcon[r.outcome]" />{{ changeName[r.outcome] }}</span
+              <span class="outcome" :class="outcome(r)"
+                ><component :is="changeIcon[outcome(r)]" />{{ outcomeName[outcome(r)] }}</span
               >
             </td>
             <td><ChevronRight class="arrow" /></td>

@@ -24,9 +24,9 @@ import {
   Layers,
   Info,
 } from '@lucide/vue';
-import type { Experiment, Library, RequestSpec, Side, Spec } from '../shared/contract.js';
+import type { Cell, Experiment, Library, RequestSpec, Side, Spec } from '../shared/contract.js';
 import { compare } from '../shared/analysis.js';
-import { api, busy, dateText, deepCopy, diff, errorText, statusLabel } from './ui.js';
+import { api, busy, dateText, deepCopy, diff, errorText, saveJson, statusLabel } from './ui.js';
 import Results from './Results.vue';
 import Diagnostics from './Diagnostics.vue';
 import RunDetails from './RunDetails.vue';
@@ -34,7 +34,10 @@ import Inspect from './Inspect.vue';
 import Builder from './Builder.vue';
 import Sheet from './Sheet.vue';
 import Method from './Method.vue';
-import mark from './mark.svg';
+import mark from './mark.svg?inline';
+
+const embedded = document.getElementById('recording')?.textContent;
+const offline = embedded ? (JSON.parse(embedded) as { run: Experiment; sha256: string }) : null;
 
 type Tab = 'results' | 'tasks' | 'config' | 'execution' | 'diagnostics';
 const tabs = [
@@ -44,7 +47,7 @@ const tabs = [
   { id: 'config', title: 'Configurations', icon: SlidersHorizontal },
   { id: 'execution', title: 'Execution', icon: Activity },
 ] as const;
-type Dialog = 'history' | 'method' | 'new' | 'stop' | 'runtime' | 'inspect' | null;
+type Dialog = 'history' | 'method' | 'new' | 'stop' | 'runtime' | 'inspect' | 'export' | null;
 const library = shallowRef<Library>(),
   run = shallowRef<Experiment>(),
   loading = ref(true),
@@ -55,7 +58,13 @@ const modal = ref<Dialog>(null),
 const draft = shallowRef<{ initial: Spec; sourceId?: string } | null>(null);
 const starting = ref(false);
 let idempotency = { key: '', body: '' };
-const record = ref<{ ids: string[]; id: string; repeat?: number; side?: Side }>({
+const record = ref<{
+  ids: string[];
+  id: string;
+  repeat?: number;
+  side?: Side;
+  attempts?: Map<string, number>;
+}>({
   ids: [],
   id: '',
 });
@@ -82,6 +91,16 @@ let timer: number | undefined,
 function inspect(ids: string[], id: string, repeat?: number, side?: Side) {
   record.value = { ids, id, repeat, side };
   modal.value = 'inspect';
+}
+function examples(cells: Cell[]) {
+  if (!cells.length) return;
+  const attempts = new Map(cells.map((c) => [c.taskId, c.repeat] as const));
+  record.value = { ids: [...attempts.keys()], id: cells[0]!.taskId, attempts };
+  modal.value = 'inspect';
+}
+function selectExample(id: string) {
+  const { ids, attempts } = record.value;
+  record.value = { ids, attempts, id };
 }
 function display(current: Experiment, reset = false) {
   run.value = current;
@@ -206,7 +225,11 @@ async function cancel() {
     issue.value = errorText(e);
   }
 }
-onMounted(() => void load());
+onMounted(() => {
+  if (!offline) return void load();
+  display(offline.run);
+  loading.value = false;
+});
 onBeforeUnmount(() => {
   revision++;
   window.clearTimeout(timer);
@@ -217,7 +240,8 @@ onBeforeUnmount(() => {
   <header class="top">
     <div class="wrap top-inner">
       <div class="brand"><img :src="mark" alt="" width="32" height="32" />Agent Evals</div>
-      <template v-if="!draft">
+      <span v-if="offline" class="offline"><FileText /> Offline report</span>
+      <template v-if="!draft && library">
         <span class="divider" />
         <button class="experiments" @click="dialog('history')">
           <History />Experiments <ChevronDown />
@@ -269,29 +293,37 @@ onBeforeUnmount(() => {
             <span>{{
               run.mode === 'rescore'
                 ? 'Rescored answers'
-                : sample
+                : sample || offline
                   ? 'Recorded Hermes experiment'
                   : 'Hermes experiment'
             }}</span>
+            <span>{{ run.cells.length }} runs</span>
             <span>{{ totalModels }}</span>
             <span>{{ dateText(run.createdAt) }}</span>
           </div>
         </div>
         <div class="tools">
-          <a class="secondary" :href="'/api/experiments/' + run.id + '/export'" download
-            ><Download />Export</a
-          >
-          <button v-if="isRunning" class="secondary danger" @click="modal = 'stop'">
-            <Square />Cancel run
-          </button>
           <button
-            v-else-if="run.mode === 'live' && run.status === 'complete'"
+            v-if="offline"
             class="secondary"
-            @click="edit('rescore')"
+            @click="saveJson('experiment-' + run.id + '.json', offline)"
           >
-            <FlaskConical />Rescore
+            <Download />Evidence JSON
           </button>
-          <button v-else class="secondary" @click="edit('fork')"><Copy />Edit a copy</button>
+          <template v-else>
+            <button class="secondary" @click="modal = 'export'"><Download />Export</button>
+            <button v-if="isRunning" class="secondary danger" @click="modal = 'stop'">
+              <Square />Cancel run
+            </button>
+            <button
+              v-else-if="run.mode === 'live' && run.status === 'complete'"
+              class="secondary"
+              @click="edit('rescore')"
+            >
+              <FlaskConical />Rescore
+            </button>
+            <button v-else class="secondary" @click="edit('fork')"><Copy />Edit a copy</button>
+          </template>
         </div>
       </div>
       <nav class="tabs" aria-label="Experiment details">
@@ -317,7 +349,7 @@ onBeforeUnmount(() => {
       </div>
       <div v-else-if="run.mode === 'rescore'" class="notice">
         <Info />Saved outputs were evaluated again. No new inference.
-        <button class="text-button" @click="load(run.sourceId!)">
+        <button v-if="!offline" class="text-button" @click="load(run.sourceId!)">
           Original experiment <ArrowRight />
         </button>
       </div>
@@ -327,11 +359,17 @@ onBeforeUnmount(() => {
         :run="run"
         :stats="stats"
         @inspect="inspect"
+        @examples="examples"
         @method="modal = 'method'"
         @config="tab = 'config'"
         @execution="tab = 'execution'"
       />
-      <Diagnostics v-else-if="tab === 'diagnostics'" :run="run" :stats="stats" @inspect="inspect" />
+      <Diagnostics
+        v-else-if="tab === 'diagnostics'"
+        :run="run"
+        :stats="stats"
+        @examples="examples"
+      />
       <RunDetails v-else :view="tab" :run="run" @inspect="inspect" />
     </template>
     <section v-else-if="library" class="card empty first">
@@ -441,6 +479,28 @@ onBeforeUnmount(() => {
       ><button class="primary" @click="cancel">Cancel experiment</button></template
     >
   </Sheet>
+  <Sheet v-if="modal === 'export' && run" center title="Export experiment" @close="modal = null">
+    <div class="choice-list">
+      <a v-if="run.status === 'complete'" :href="'/api/experiments/' + run.id + '/report'" download>
+        <FileText /><span
+          ><b>Interactive report</b
+          ><small>Open the HTML file in a browser. No server or installation needed.</small></span
+        ><Download />
+      </a>
+      <a :href="'/api/experiments/' + run.id + '/export'" download>
+        <ListChecks /><span
+          ><b>Evidence JSON</b
+          ><small
+            >All {{ run.cells.length }} runs, grading rules and a SHA-256 checksum.</small
+          ></span
+        ><Download />
+      </a>
+    </div>
+    <p class="notice">
+      <Info />Exports include inputs, configurations, answers and traces. Check for private data
+      before sharing.
+    </p>
+  </Sheet>
   <Method v-if="modal === 'method' && stats" :s="stats" @close="modal = null" />
   <Inspect
     v-if="modal === 'inspect' && run && row"
@@ -448,8 +508,8 @@ onBeforeUnmount(() => {
     :run="run"
     :ids="record.ids"
     :start-side="record.side"
-    :start-repeat="record.repeat"
+    :start-repeat="record.attempts?.get(record.id) ?? record.repeat"
     @close="modal = null"
-    @move="(id) => (record = { ids: record.ids, id })"
+    @move="selectExample"
   />
 </template>

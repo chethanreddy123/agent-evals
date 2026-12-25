@@ -1,7 +1,7 @@
 .summary {
   display: grid;
   grid-template-columns: 1.16fr 1fr 1.03fr;
-  padding: 23px 0;
+  padding: 21px 0;
   align-items: stretch;
   font-variant-numeric: tabular-nums;
 }
@@ -95,6 +95,14 @@
   font-weight: 500;
   font-size: 19px;
   letter-spacing: -0.25px;
+}
+.effect-number .uncertain {
+  display: inline-block;
+  margin-left: 10px;
+  font-size: 12px;
+  letter-spacing: 0;
+  color: var(--muted);
+  vertical-align: middle;
 }
 .ci-track {
   height: 5px;
@@ -223,7 +231,7 @@
 }
 .filters {
   display: flex;
-  gap: 10px;
+  gap: 6px;
   padding: 12px 18px;
   overflow-x: auto;
   scrollbar-width: thin;
@@ -406,8 +414,12 @@
 .outcome.gain {
   color: var(--good);
 }
-.outcome.loss {
+.outcome.loss,
+.outcome.fail {
   color: var(--bad);
+}
+.outcome.pass {
+  color: var(--muted);
 }
 .outcome svg {
   width: 16px;

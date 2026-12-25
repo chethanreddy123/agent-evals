@@ -21,6 +21,7 @@
     "serve": "node dist/src/server/main.js",
     "experiment": "node dist/scripts/experiment.mjs",
     "evidence": "npm run build:server && node dist/scripts/verify.mjs",
+    "report": "npm run build && node dist/scripts/report.mjs",
     "test:hermes": "npm run build:server && TEST_HERMES=1 node --test dist/test/hermes-contract.test.js"
   },
   "dependencies": {

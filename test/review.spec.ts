@@ -1,6 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { offlineReport } from '../src/server/report.js';
 import type { Experiment } from '../src/shared/contract.js';
 const source = JSON.parse(readFileSync('evidence/experiment.json', 'utf8')) as {
   run: Experiment;
@@ -67,6 +69,93 @@ test('drill from a false approval count to the affected cases', async ({ page })
   await expect(page.locator('.output').last()).toContainText('Got true');
 });
 
+test('navigate the paired overview, separate ties and investigate the release hold', async ({
+  page,
+}) => {
+  await open(page);
+  const first = button(page, /^Inspect task 1,/);
+  await first.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(button(page, /^Inspect task 2,/)).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(button(page, /^Inspect task 24,/)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toContainText(source.run.spec.tasks[23]!.title);
+  await page.keyboard.press('Escape');
+  await expect(button(page, /^Inspect task 24,/)).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(first).toBeFocused();
+  await button(page, /^Both passed/).click();
+  await expect(page.locator('.tasks tbody tr')).toHaveCount(13);
+  await button(page, /^Both failed/).click();
+  await expect(page.locator('.tasks tbody tr')).toHaveCount(8);
+  await button(page, /Inspect 7 false write approvals/).click();
+  const dialog = page.getByRole('dialog');
+  for (let i = 1; i <= 7; i++) {
+    await expect(dialog).toContainText('Task ' + i + ' of 7');
+    await expect(page.locator('.output').last()).toContainText('Got true');
+    if (i < 7) await button(page, 'Next task').click();
+  }
+});
+
+test('an HTML report works without a network and preserves the original evidence', async ({
+  page,
+  context,
+}, testInfo) => {
+  await open(page);
+  await button(page, 'Export').click();
+  await noMajorAccessibilityIssues(page);
+  const exportPanel = page.getByRole('dialog');
+  expect(
+    await exportPanel.evaluate((e) => e.clientHeight - e.firstElementChild!.clientHeight),
+  ).toBeLessThan(8);
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: /Interactive report/ }).click();
+  const path = testInfo.outputPath('report.html');
+  await (await download).saveAs(path);
+  const offline = await context.newPage();
+  const issues: string[] = [];
+  offline.on('request', (r) => {
+    if (/^https?:/.test(r.url())) issues.push(r.url());
+  });
+  offline.on('console', (msg) => {
+    if (msg.type() === 'error') issues.push(msg.text());
+  });
+  offline.on('pageerror', (err) => issues.push(err.message));
+  await context.setOffline(true);
+  await offline.goto(pathToFileURL(path).href);
+  await expect(offline.getByText('Offline report')).toBeVisible();
+  await expect(offline.locator('.tasks tbody tr')).toHaveCount(24);
+  await expect(button(offline, 'New experiment')).toHaveCount(0);
+  await expect(button(offline, 'Rescore')).toHaveCount(0);
+  await button(offline, 'Diagnostics').click();
+  await button(offline, /Inspect 2 tasks with hidden failures for Standard agent/).click();
+  await expect(offline.getByRole('dialog')).toContainText('Task 1 of 2');
+  await offline.keyboard.press('Escape');
+  await offline.getByLabel('Field to score in isolation').selectOption('write');
+  await button(offline, /Inspect 1 task with hidden failures for Routing skill/).click();
+  await expect(offline.getByRole('dialog')).toContainText('Unlisted time');
+  await offline.keyboard.press('Escape');
+  await button(offline, 'Execution').click();
+  await expect(offline.locator('.execution>button')).toHaveCount(96);
+  const evidence = offline.waitForEvent('download');
+  await button(offline, 'Evidence JSON').click();
+  expect(JSON.parse(readFileSync(await (await evidence).path(), 'utf8'))).toEqual(source);
+  expect(issues).toEqual([]);
+});
+
+test('task text containing HTML stays literal in the portable report', async ({
+  page,
+}, testInfo) => {
+  const copy = structuredClone(source.run);
+  copy.spec.name = 'A </script><span id="untrusted">marker</span> & B';
+  const file = testInfo.outputPath('literal.html');
+  writeFileSync(file, offlineReport(copy));
+  await page.goto(pathToFileURL(file).href);
+  await expect(page.locator('h1')).toHaveText(copy.spec.name);
+  await expect(page.locator('#untrusted')).toHaveCount(0);
+});
+
 test('search, export and reload retain the recorded source', async ({ page }) => {
   await open(page);
   const search = page.getByRole('searchbox');
@@ -76,9 +165,11 @@ test('search, export and reload retain the recorded source', async ({ page }) =>
   await search.fill('new appointment');
   await expect(page.locator('.tasks tbody tr')).toHaveCount(1);
   const download = page.waitForEvent('download');
-  await page.getByRole('link', { name: 'Export', exact: true }).click();
+  await button(page, 'Export').click();
+  await page.getByRole('link', { name: /Evidence JSON/ }).click();
   const copy = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
   expect(copy).toEqual(source);
+  await page.keyboard.press('Escape');
   await button(page, 'Configurations').click();
   await expect(page.getByText('Changed', { exact: true })).toHaveCount(2);
   await button(page, 'Task set').click();

@@ -14,7 +14,7 @@
 }
 .sheet.center {
   border-radius: 16px;
-  height: auto;
+  height: fit-content;
   margin: auto;
   max-height: 92dvh;
   max-width: 94%;
@@ -33,10 +33,13 @@
   height: 100%;
   max-height: inherit;
 }
+.sheet.center .sheet-wrap {
+  height: auto;
+}
 .sheet-top,
 .sheet-actions,
 .drawer-meta,
-.choice-list > button,
+.choice-list > :is(button, a),
 .history > button {
   display: flex;
   align-items: center;
@@ -77,12 +80,18 @@
   color: var(--bad);
   font-size: 13px;
 }
+.choice-list > a {
+  text-decoration: none;
+}
+.choice-list + .notice {
+  margin-top: 15px;
+}
 .history,
 .choice-list {
   display: grid;
   gap: 10px;
 }
-.choice-list > button,
+.choice-list > :is(button, a),
 .history > button {
   color: var(--ink-2);
   text-align: left;
@@ -92,7 +101,7 @@
   width: 100%;
   overflow-wrap: anywhere;
 }
-.choice-list > button > span,
+.choice-list > :is(button, a) > span,
 .history > button > div {
   min-width: 0;
   flex: 1;
@@ -110,16 +119,16 @@
   line-height: 1.5;
   margin-top: 3px;
 }
-.choice-list > button > svg:first-child {
+.choice-list > :is(button, a) > svg:first-child {
   width: 21px;
   height: 21px;
   color: var(--primary);
 }
-.choice-list > button > svg:last-child,
+.choice-list > :is(button, a) > svg:last-child,
 .history > button > svg {
   color: #8792a6;
 }
-.choice-list > button:hover,
+.choice-list > :is(button, a):hover,
 .history > button:hover {
   border-color: #b8b4eb;
   background: #fafaff;

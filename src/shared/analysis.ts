@@ -9,6 +9,37 @@ export interface Row {
   outcome: 'gain' | 'loss' | 'same' | 'missing';
   delta: number | null;
 }
+// A tie can mean two reliable passes, two persistent failures, or the same
+// non-extreme pass rate. Preserve the statistical tie while exposing its cause.
+export function outcome(row: Row) {
+  if (row.outcome !== 'same') return row.outcome;
+  return row.baseline === 1 ? 'pass' : row.baseline === 0 ? 'fail' : 'mixed';
+}
+
+// Show the repeat that explains the direction first. A gain can include a
+// second repeat which both agents failed, and vice versa.
+export function representative(row: Row) {
+  const changed = row.pairs.find((p) => {
+    const a = p.baseline.score?.pass;
+    const b = p.candidate.score?.pass;
+    if (a === undefined || b === undefined) return false;
+    if (row.outcome === 'gain') return !a && b;
+    if (row.outcome === 'loss') return a && !b;
+    return a !== b;
+  });
+  return (
+    (
+      changed ??
+      row.pairs.find(
+        (p) =>
+          p.candidate.error ||
+          p.baseline.error ||
+          p.candidate.score?.pass === false ||
+          p.baseline.score?.pass === false,
+      )
+    )?.repeat ?? 1
+  );
+}
 export function pairRows(run: Experiment): Row[] {
   const cells = new Map(run.cells.map((c) => [`${c.taskId}/${c.repeat}/${c.side}`, c]));
   return run.spec.tasks.map((task) => {

@@ -30,6 +30,7 @@ flowchart TD
     A --> J[Paired comparison and run inspector]
     D -->|Original outputs| K[Rescore as a new experiment]
     K --> I
+    D -->|Completed experiment| L[Offline HTML with the same Vue reader]
 ```
 
 | Decision | Reason | Trade-off |
@@ -77,6 +78,14 @@ For each task, take the mean binary pass score across repeats for each agent. Su
 The two-sided sign test asks how surprising the split between gains and losses would be if each changed task were equally likely to go either way. Among `n` changed tasks, double the lower binomial tail through the smaller count and cap at 1. Ties affect the mean but have no direction. For one binary outcome per task this is the [exact McNemar test](https://www.statsmodels.org/stable/generated/statsmodels.stats.contingency_tables.mcnemar.html). The test measures direction, the interval measures average magnitude. They can disagree.
 
 A direction is supported only if the 95% interval excludes zero and the sign test agrees at p < 0.05. The UI distinguishes a tie on every task from insufficient evidence, missing pairs and an offsetting mix of gains and losses. Any candidate miss on a critical case blocks release. A tie on this set cannot establish equivalence. Neither statistic is a probability of success in production.
+
+## Making the evidence inspectable
+
+The task map keeps definition order. A column compares the two agents on one task. The table orders by impact, with critical misses first. Equal averages are split into joint passes, joint failures and mixed ties. For a gain or regression, the inspector opens on an attempt that demonstrates the change. A diagnostic count opens the first matching failure for each distinct task, even if it occurred on a later attempt.
+
+The [field preview](../src/shared/diagnostics.ts) asks how many runs would pass if the scorer checked a single required JSON field. It includes only tasks that require that field. It counts every scored attempt in the bars and lists each affected task once. Missing fields and invalid JSON cannot pass. The preview leaves the original grades and confidence calculation intact.
+
+The [offline export](../src/server/report.ts) combines one completed experiment with the same built Vue application used by the server. The browser reads escaped JSON from a data block. A content security policy pins the application script and blocks network access. File holders can read the full inputs, answers, agent settings and traces. The report omits other experiments and offers no editing or execution. A recipient can export the JSON and run the verifier on an original recording.
 
 ## Persistence and recovery
 

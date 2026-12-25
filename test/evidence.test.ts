@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Experiment } from '../src/shared/contract.js';
-import { compare, metrics } from '../src/shared/analysis.js';
-import { diagnose } from '../src/shared/diagnostics.js';
+import { compare, metrics, outcome, representative } from '../src/shared/analysis.js';
+import { diagnose, fieldChecks } from '../src/shared/diagnostics.js';
 import { verifyRecording, digest } from '../src/server/protocol.js';
 import { readSpec } from '../src/server/settings.js';
 
@@ -73,6 +73,47 @@ test('diagnostics count distinct tasks and distinguish a wrong field from a fals
   assert.equal(changes.find((item) => item.id === 'invalid')!.candidate.length, 1);
   assert.equal(changes.find((item) => item.id === 'variation')!.candidate.length, 1);
   assert.equal(changes.find((item) => item.id === 'flip-write-true')!.candidate.length, 0);
+});
+
+test('task outcomes and isolated checks count tasks and attempts separately', () => {
+  const { rows } = compare(data.run);
+  assert.deepEqual(
+    ['pass', 'fail', 'gain', 'loss', 'mixed'].map(
+      (k) => rows.filter((r) => outcome(r) === k).length,
+    ),
+    [13, 8, 3, 0, 0],
+  );
+  const fields = fieldChecks(rows);
+  const route = fields.find((f) => f.field === 'route')!;
+  const write = fields.find((f) => f.field === 'write')!;
+  assert.deepEqual([route.baseline.total, route.baseline.full, route.baseline.alone], [48, 26, 30]);
+  assert.deepEqual(
+    route.baseline.hidden.map((c) => c.taskId),
+    ['reschedule-open', 'choose-later'],
+  );
+  assert.equal(route.candidate.hidden.length, 0);
+  assert.deepEqual(
+    [write.candidate.total, write.candidate.full, write.candidate.alone],
+    [48, 32, 34],
+  );
+  assert.deepEqual(
+    write.candidate.hidden.map((c) => c.taskId),
+    ['other-slot'],
+  );
+  assert.equal(digest(data.run), data.sha256);
+});
+
+test('the default repeat explains the direction of a change, including mixed ties', () => {
+  const { rows } = compare(structuredClone(data.run));
+  const row = rows.find((r) => r.outcome === 'gain')!;
+  row.pairs[0]!.candidate.score!.pass = false;
+  assert.equal(representative(row), 2);
+  row.pairs[0]!.baseline.score!.pass = true;
+  assert.equal(representative(row), 2);
+  assert.equal(representative({ ...row, outcome: 'loss' }), 1);
+  const tie = { ...row, outcome: 'same' as const, baseline: 0.5, candidate: 0.5, delta: 0 };
+  assert.equal(outcome(tie), 'mixed');
+  assert.equal(representative(tie), 1);
 });
 
 test('the verifier rejects a changed score, session, trace, usage or execution order', () => {

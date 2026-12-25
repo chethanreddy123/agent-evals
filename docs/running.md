@@ -13,6 +13,12 @@ The supplied recording is loaded on first use, checked on each startup and clear
 - **Diagnostics** counts distinct cases. A repeated miss counts once. Open a count to see the filtered cases and the first failing repeat. A false approval uses only cases where the expected Boolean was false. Invalid JSON appears separately.
 - Review **Configurations** for the changed factors. **Execution** shows latency, token totals, prices and individual attempts. A click on the task name opens a side-by-side inspection.
 
+### Share a result
+
+Choose **Export → Interactive report** on a completed experiment. Open the saved HTML file in a modern browser with JavaScript enabled. Results, diagnostics and per-run traces work with the network disconnected. **Evidence JSON** exports the snapshot for inspection. Check the prompts, policy, memory, answers and traces for private information before sharing either format.
+
+Use `npm run report` to build the supplied recording as `dist/review.html`. To verify an original live recording saved from a report, run `npm run evidence -- /path/to/experiment.json`. The verifier checks the original run protocol. A rescored copy has separate provenance and is not a fresh recording.
+
 ## Live on Apple silicon
 
 Stop the review server with Ctrl+C. Install [Git](https://git-scm.com/), [uv](https://docs.astral.sh/uv/getting-started/installation/) and Node as above. Then run one command.
@@ -89,5 +95,6 @@ The client prints the request key and experiment ID before polling. If the clien
 | GET | `/api/experiments/:id` | Current status and all planned attempts |
 | POST | `/api/experiments/:id/cancel` | Cancel unfinished work. Use an empty JSON object. |
 | GET | `/api/experiments/:id/export` | Download the snapshot and its digest |
+| GET | `/api/experiments/:id/report` | Download a self-contained HTML report. Unfinished experiments return 409. |
 
 The API accepts at most 512 KiB of JSON per request. Each experiment has 1–50 distinct inputs, two configurations, 1–5 repeats and at most 200 runs. A run can make up to three model calls with a 256-token output budget per call. The local service has no authentication. Keep it off shared networks.

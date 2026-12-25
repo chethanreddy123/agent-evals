@@ -6,6 +6,8 @@ This workbench compares two [Hermes Agent](https://github.com/NousResearch/herme
 
 [Video](docs/demo.mp4) · [Transcript](docs/walkthrough.md) · [Experiment and costs](docs/results.md) · [Design and limits](docs/design.md) · [Operating guide](docs/running.md)
 
+**Quick review from the ZIP.** Extract the archive and open `OPEN_RESULTS.html` in a browser. It includes the interactive results, answers and traces for all 96 runs. It works offline. The repository below adds editing, rescoring and live execution.
+
 ![Pass rates, paired change, critical failures and task results](docs/overview.png)
 
 ## Review the saved experiment
@@ -18,10 +20,12 @@ npm start
 
 Open [127.0.0.1:4321](http://127.0.0.1:4321). The first launch installs the locked dependencies from npm and builds the Vue 3 frontend and NestJS API. No model download, credentials or Python installation is needed to review the 96 saved runs. The app checks the evidence on startup. The header shows **Review mode** until a live runtime is configured.
 
-1. In **Results**, select **Improved**, then **Wants a different day**. The customer never chose a time. Compare how the two agents handled permission to change the visit.
-2. In **Diagnostics**, open **7 / 19** for the routing skill. The first case is an unverified contact. Check the expected answer and both failed responses. **Inspect trace → Skill contents** shows which rule the model missed.
-3. Click the information button beside **Paired change**. Three tasks improved, none regressed and 21 tied. The difference is inconclusive.
-4. Use **Rescore** to try different rules on saved answers. This creates a linked experiment and preserves the original. **Export** saves the evidence as JSON.
+1. In **Results**, select **Inspect 7 false write approvals**. The first customer is unverified. Compare the expected answer with both responses. Open the routing skill’s **Inspect trace → Skill contents** to see the rule the agent received.
+2. Select **Improved → Wants a different day**. Both agents recognized a request to move a visit. Only one waited for the customer to choose a new time.
+3. In **Diagnostics**, score just `route`. The baseline appears to pass 30 of 48 runs, up from 26. Open the two affected tasks to see which mistakes disappear from that score.
+4. Click the information button beside **Paired change**. Both agents passed 13 tasks and failed eight. Three improved and none regressed. The result is inconclusive.
+
+In the local app, **Rescore** creates a linked experiment from saved answers and keeps the original. **Export** downloads JSON evidence or an interactive HTML report. To rebuild the offline sample, run `npm run report` after setup and open `dist/review.html`.
 
 ## Run a new comparison
 

@@ -54,6 +54,15 @@ body:has(dialog[open]) {
 [hidden] {
   display: none !important;
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 img,
 svg {
   display: block;
@@ -380,6 +389,15 @@ main.wrap {
 .divider {
   height: 21px;
   border-left: 1px solid var(--line);
+}
+.offline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 520;
 }
 .experiments,
 .runtime-btn {

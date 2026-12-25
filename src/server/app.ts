@@ -19,6 +19,7 @@ import { resolve } from 'node:path';
 import { uniqueJson } from '../shared/json.js';
 import { digest } from './protocol.js';
 import { Coordinator } from './coordinator.js';
+import { offlineReport } from './report.js';
 
 @Controller('api')
 class ExperimentsController {
@@ -44,6 +45,12 @@ class ExperimentsController {
     const run = this.coordinator.get(id);
     res.setHeader('Content-Disposition', `attachment; filename="experiment-${id}.json"`);
     return { sha256: digest(run), run };
+  }
+  @Get('experiments/:id/report')
+  report(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
+    const html = offlineReport(this.coordinator.get(id));
+    res.attachment(`review-${id}.html`);
+    return html;
   }
 }
 @Module({})

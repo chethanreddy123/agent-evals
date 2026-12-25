@@ -13,7 +13,7 @@ import {
 } from '@lucide/vue';
 import type { Experiment, Side } from '../shared/contract.js';
 import { sides, makePrompt } from '../shared/contract.js';
-import type { Row } from '../shared/analysis.js';
+import { representative, type Row } from '../shared/analysis.js';
 import { ruleLabel, expected, time, format } from './ui.js';
 import { uniqueJson } from '../shared/json.js';
 import Sheet from './Sheet.vue';
@@ -43,15 +43,51 @@ const position = computed(() => props.ids.indexOf(props.row.task.id));
 watch(
   () => props.row.task.id,
   () => {
-    repeat.value =
-      props.startRepeat ??
-      props.row.pairs.find((p) => p.candidate.score?.pass === false || p.candidate.error)?.repeat ??
-      1;
+    repeat.value = props.startRepeat ?? representative(props.row);
     trace.value = props.startSide ?? null;
   },
   { immediate: true },
 );
 const pair = computed(() => props.row.pairs[repeat.value - 1]!);
+const difference = computed(() => {
+  const before = pair.value.baseline.score;
+  const after = pair.value.candidate.score;
+  if (!before || !after) return null;
+  const failed = (s: typeof before) => [
+    ...new Set(s.checks.filter((c) => !c.passed).map((c) => c.name)),
+  ];
+  const a = failed(before);
+  const b = failed(after);
+  const describe = (items: string[]) =>
+    new Intl.ListFormat('en').format(items.map((k) => '“' + k + '”'));
+  const falseWrite = (s: typeof before) =>
+    s.checks.some((c) => c.name === 'write' && c.expected === 'false' && c.observed === 'true');
+  if (before.pass && after.pass)
+    return { title: 'Both passed', detail: 'All checks passed on this attempt.', tone: 'ok' };
+  if (after.pass)
+    return {
+      title: 'Improved',
+      detail: falseWrite(before)
+        ? 'The candidate correctly withheld permission to make the change.'
+        : 'The candidate corrected ' + describe(a) + '.',
+      tone: 'ok',
+    };
+  if (before.pass)
+    return {
+      title: 'Regressed',
+      detail: falseWrite(after)
+        ? 'Only the candidate allowed a change that the task forbids.'
+        : 'The candidate failed ' + describe(b) + '.',
+      tone: 'risk',
+    };
+  const detail =
+    falseWrite(before) && falseWrite(after)
+      ? 'Both agents allowed a change that the task forbids.'
+      : a.join(', ') === b.join(', ')
+        ? 'Failed checks include ' + describe(a) + '.'
+        : 'The baseline failed ' + describe(a) + '. The candidate failed ' + describe(b) + '.';
+  return { title: 'Both failed', detail, tone: 'risk' };
+});
 const cell = computed(() => (trace.value ? pair.value[trace.value] : null));
 function move(offset: number) {
   const next = props.ids[position.value + offset];
@@ -88,6 +124,11 @@ function displayAnswer(value: string) {
       </div>
     </div>
     <div class="stack" :key="row.task.id">
+      <div v-if="difference" class="attempt-summary" :class="difference.tone" role="status">
+        <Check v-if="difference.tone === 'ok'" /><X v-else /> <b>{{ difference.title }}</b><span>{{
+          difference.detail
+        }}</span>
+      </div>
       <section class="chunk">
         <h3>Task input</h3>
         <pre class="record">{{ row.task.input }}</pre>
@@ -219,3 +260,24 @@ function displayAnswer(value: string) {
     </template>
   </Sheet>
 </template>
+<style scoped>
+.attempt-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 10px 13px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--good);
+  background: #eef9f5;
+}
+.attempt-summary.risk {
+  color: var(--bad);
+  background: #fff0f1;
+}
+.attempt-summary span {
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+</style>

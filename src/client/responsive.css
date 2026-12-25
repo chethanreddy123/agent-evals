@@ -256,6 +256,7 @@
   }
   .outcome {
     font-size: 11px;
+    white-space: normal;
     gap: 1px;
   }
   .outcome svg,

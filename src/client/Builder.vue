@@ -69,7 +69,7 @@ const dirty = computed(
 const canStart = computed(() => !props.starting && (isReview || !noModel.value));
 const steps = ['Task set', 'Agents', 'Review'];
 function preventClose(e: BeforeUnloadEvent) {
-  if (dirty.value && !props.starting) e.preventDefault();
+  if (dirty.value || props.starting) e.preventDefault();
 }
 window.addEventListener('beforeunload', preventClose);
 onBeforeUnmount(() => window.removeEventListener('beforeunload', preventClose));

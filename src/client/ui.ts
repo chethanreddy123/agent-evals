@@ -30,6 +30,14 @@ export const dateText = (d: string) =>
 export const probability = (n: number | null) =>
   n === null ? '—' : n === 1 ? '1.000' : n < 0.001 ? '< 0.001' : n.toFixed(3);
 export const busy = (status?: Status) => status === 'running' || status === 'queued';
+export const outcomeName = {
+  gain: 'Improved',
+  loss: 'Regressed',
+  pass: 'Both passed',
+  fail: 'Both failed',
+  mixed: 'Mixed tie',
+  missing: 'Unfinished',
+};
 export const statusLabel: Record<Status, string> = {
   complete: 'Completed',
   queued: 'Queued',

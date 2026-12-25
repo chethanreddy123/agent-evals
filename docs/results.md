@@ -21,6 +21,10 @@ This tests the value of supplying the policy through a skill. Testing the identi
 
 Every task ran twice on each side. The order alternated across tasks and reversed on the second pass. All 96 sessions completed. The two repeats gave the same parsed object for every task within each side. Whitespace differed in three cases per side. A pass required the exact route and a correctly typed boolean, with no extra fields.
 
+## What does the scoring rule change?
+
+In **Diagnostics**, switch between `route` and `write` to see how the choice of score can hide a failure. Checking only the route gives the standard agent four extra passes across two tasks. It would authorize a change before the customer had picked a time. Checking only permission gives the routing skill two extra passes on one task. It withheld a write for an unavailable time but sent the request to the wrong queue. Both decisions matter to the desk, so the published score requires both fields and rejects unexpected keys.
+
 ## How certain is the gain?
 
 | Both passed | Skill alone passed | Standard alone passed | Both failed |
