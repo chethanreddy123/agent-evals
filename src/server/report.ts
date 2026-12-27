@@ -23,13 +23,15 @@ function bundledClient() {
 }
 
 // This is the production reader. Keep user data out of executable code, block
-// network connections and include only the requested experiment in the file.
-export function offlineReport(run: Experiment) {
-  if (run.status !== 'complete') {
+// network connections and include only the requested experiments in the file.
+export function offlineReport(input: Experiment | Experiment[]) {
+  const runs = [input].flat();
+  if (!runs.length || runs.some((run) => run.status !== 'complete')) {
     throw new ConflictException('Only completed experiments can be exported as HTML.');
   }
   const { css, js, licenses, hash } = bundledClient();
-  const data = JSON.stringify({ sha256: digest(run), run }).replaceAll('<', '\\u003c');
+  const recordings = runs.map((run) => ({ sha256: digest(run), run }));
+  const data = JSON.stringify({ recordings }).replaceAll('<', '\\u003c');
   const notices = licenses.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
   return `<!doctype html>
 <html lang="en"><head>

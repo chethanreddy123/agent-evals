@@ -219,6 +219,18 @@ export interface ListEntry {
   tasks: number;
   sample: boolean;
   delta: number | null;
+  /** Null until every pair is complete. */
+  summary: Summary | null;
+}
+export interface Summary {
+  factors: ReturnType<typeof changedFactors>;
+  baseline: { name: string; model: string; rate: number };
+  candidate: { name: string; model: string; rate: number };
+  interval: [number, number] | null;
+  p: number;
+  verdict: 'better' | 'worse' | 'tie' | 'inconclusive';
+  critical: number;
+  criticalTotal: number;
 }
 export interface Health {
   ready: boolean;

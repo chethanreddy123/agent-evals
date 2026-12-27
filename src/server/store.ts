@@ -2,8 +2,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConflictException, NotFoundException } from '@nestjs/common';
-import type { Cell, Experiment, ListEntry } from '../shared/contract.js';
-import { pairRows } from '../shared/analysis.js';
+import type { Cell, Experiment, ListEntry, Summary } from '../shared/contract.js';
+import { pairRows, summarize } from '../shared/analysis.js';
 import { digest, now, verifyRecording } from './protocol.js';
 
 interface RecordRow {
@@ -40,6 +40,16 @@ export class Store {
   private readonly db: DatabaseSync;
   private readonly owner: DatabaseSync;
   private closed = false;
+  // Completed experiments never change, so each comparison is computed once.
+  private readonly summaries = new Map<string, Summary | null>();
+  private summaryOf(id: string) {
+    let value = this.summaries.get(id);
+    if (value === undefined) {
+      value = summarize(this.read(id));
+      this.summaries.set(id, value);
+    }
+    return value;
+  }
   constructor(dir: string, recordings: string[] = []) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     this.owner = new DatabaseSync(join(dir, 'worker.sqlite'));
@@ -117,6 +127,7 @@ export class Store {
         finished: row.finished,
         total: row.total,
         delta: row.delta,
+        summary: run.status === 'complete' ? this.summaryOf(run.id) : null,
       };
     });
   }

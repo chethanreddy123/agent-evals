@@ -1,4 +1,5 @@
-import type { Cell, Experiment, Task, Side, ModelRate } from './contract.js';
+import type { Cell, Experiment, Task, Side, ModelRate, Summary } from './contract.js';
+import { changedFactors } from './contract.js';
 
 /** The experimental unit is one distinct prompt. Repeats stay inside its cluster. */
 export interface Row {
@@ -154,6 +155,25 @@ export function compare(run: Experiment) {
   };
 }
 export type Comparison = ReturnType<typeof compare>;
+/** The headline of one finished comparison, shared by the API and the offline report. */
+export function summarize(run: Experiment): Summary | null {
+  const { verdict, baseline, candidate, interval, p, critical } = compare(run);
+  if (verdict === 'pending' || verdict === 'incomplete') return null;
+  const side = (key: Side, rate: number) => {
+    const { name, model } = run.spec[key];
+    return { name, model, rate };
+  };
+  return {
+    factors: changedFactors(run.spec.baseline, run.spec.candidate),
+    baseline: side('baseline', baseline!),
+    candidate: side('candidate', candidate!),
+    interval,
+    p: p!,
+    verdict,
+    critical: critical.length,
+    criticalTotal: run.spec.tasks.filter((t) => t.critical).length,
+  };
+}
 export function usageCost(cell: Cell, rate: ModelRate | undefined): number | null {
   const tokens = cell.trace?.usage;
   if (!tokens || !rate || rate.inputPerMillion === null || rate.outputPerMillion === null)

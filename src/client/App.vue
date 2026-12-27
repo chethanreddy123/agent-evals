@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, shallowRef, onMounted, onBeforeUnmount } from 'vue';
 import {
+  ArrowLeft,
   ArrowRight,
   ChevronDown,
   ChevronRight,
@@ -24,9 +25,18 @@ import {
   Layers,
   Info,
 } from '@lucide/vue';
-import type { Cell, Experiment, Library, RequestSpec, Side, Spec } from '../shared/contract.js';
-import { compare } from '../shared/analysis.js';
+import type {
+  Cell,
+  Experiment,
+  Library,
+  ListEntry,
+  RequestSpec,
+  Side,
+  Spec,
+} from '../shared/contract.js';
+import { compare, summarize } from '../shared/analysis.js';
 import { api, busy, dateText, deepCopy, diff, errorText, saveJson, statusLabel } from './ui.js';
+import Overview from './Overview.vue';
 import Results from './Results.vue';
 import Diagnostics from './Diagnostics.vue';
 import RunDetails from './RunDetails.vue';
@@ -37,7 +47,30 @@ import Method from './Method.vue';
 import mark from './mark.svg?inline';
 
 const embedded = document.getElementById('recording')?.textContent;
-const offline = embedded ? (JSON.parse(embedded) as { run: Experiment; sha256: string }) : null;
+type Recording = { run: Experiment; sha256: string };
+const recordings = embedded
+  ? (JSON.parse(embedded) as { recordings: Recording[] }).recordings
+  : null;
+const offline = computed(() => recordings?.find((r) => r.run.id === run.value?.id) ?? null);
+const entries = computed<ListEntry[]>(
+  () =>
+    library.value?.experiments ??
+    recordings?.map(({ run }) => ({
+      id: run.id,
+      mode: run.mode,
+      name: run.spec.name,
+      createdAt: run.createdAt,
+      status: run.status,
+      tasks: run.spec.tasks.length,
+      sample: true,
+      finished: run.cells.length,
+      total: run.cells.length,
+      delta: compare(run).delta,
+      summary: summarize(run),
+    })) ??
+    [],
+);
+const hasOverview = computed(() => entries.value.filter((e) => e.summary).length > 1);
 
 type Tab = 'results' | 'tasks' | 'config' | 'execution' | 'diagnostics';
 const tabs = [
@@ -108,7 +141,7 @@ function display(current: Experiment, reset = false) {
   if (reset) {
     modal.value = null;
     tab.value = 'results';
-    history.replaceState(null, '', '#' + current.id);
+    if (!recordings) history.replaceState(null, '', '#' + current.id);
     window.scrollTo({ top: 0 });
   }
   if (timer !== undefined) clearTimeout(timer);
@@ -130,6 +163,23 @@ async function poll(id: string, v: number) {
     timer = window.setTimeout(() => void poll(id, v), 2800);
   }
 }
+function overview() {
+  revision++;
+  window.clearTimeout(timer);
+  run.value = undefined;
+  draft.value = null;
+  modal.value = null;
+  issue.value = '';
+  document.title = 'Agent Evals';
+  history.replaceState(null, '', location.pathname);
+  window.scrollTo({ top: 0 });
+  if (!recordings) refresh().catch((e: unknown) => (issue.value = errorText(e)));
+}
+function openEntry(id: string) {
+  const saved = recordings?.find((r) => r.run.id === id);
+  if (saved) display(saved.run, true);
+  else void load(id);
+}
 async function refresh() {
   const x = await api.library();
   library.value = x;
@@ -143,7 +193,8 @@ async function load(target?: string) {
     const id =
       target ??
       lib.experiments.find((e) => e.id === location.hash.slice(1))?.id ??
-      lib.experiments[0]?.id;
+      // Several finished comparisons open on the overview. One opens directly.
+      (hasOverview.value ? undefined : lib.experiments[0]?.id);
     if (id) {
       const next = await api.run(id);
       if (v === revision) display(next, true);
@@ -226,8 +277,8 @@ async function cancel() {
   }
 }
 onMounted(() => {
-  if (!offline) return void load();
-  display(offline.run);
+  if (!recordings) return void load();
+  if (!hasOverview.value) display(recordings[0]!.run);
   loading.value = false;
 });
 onBeforeUnmount(() => {
@@ -239,8 +290,11 @@ onBeforeUnmount(() => {
 <template>
   <header class="top">
     <div class="wrap top-inner">
-      <div class="brand"><img :src="mark" alt="" width="32" height="32" />Agent Evals</div>
-      <span v-if="offline" class="offline"><FileText /> Offline report</span>
+      <button v-if="hasOverview" class="brand brand-button" @click="overview">
+        <img :src="mark" alt="" width="32" height="32" />Agent Evals
+      </button>
+      <div v-else class="brand"><img :src="mark" alt="" width="32" height="32" />Agent Evals</div>
+      <span v-if="recordings" class="offline"><FileText /> Offline report</span>
       <template v-if="!draft && library">
         <span class="divider" />
         <button class="experiments" @click="dialog('history')">
@@ -275,6 +329,9 @@ onBeforeUnmount(() => {
       @start="submit"
     />
     <template v-else-if="run && stats">
+      <button v-if="hasOverview" class="text-button back" @click="overview">
+        <ArrowLeft />All comparisons
+      </button>
       <div class="heading-row">
         <div class="heading-info">
           <div class="title-row">
@@ -372,6 +429,7 @@ onBeforeUnmount(() => {
       />
       <RunDetails v-else :view="tab" :run="run" @inspect="inspect" />
     </template>
+    <Overview v-else-if="hasOverview" :entries="entries" @open="openEntry" />
     <section v-else-if="library" class="card empty first">
       <Layers />
       <h1>Compare two Hermes agents</h1>

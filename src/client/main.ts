@@ -2,6 +2,7 @@ import { createApp } from 'vue';
 import '@fontsource/ibm-plex-mono/latin-500.css';
 import './style.css';
 import './results.css';
+import './overview.css';
 import './workspace.css';
 import './responsive.css';
 import App from './App.vue';

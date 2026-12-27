@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { offlineReport } from '../src/server/report.js';
 import type { Experiment } from '../src/shared/contract.js';
@@ -42,7 +42,7 @@ test('review paired outputs, failures and request trace from the keyboard', asyn
       .map((c) => c.taskId),
   );
   await expect(page.locator('.tasks tbody tr')).toHaveCount(failed.size);
-  await button(page, /^All /).click();
+  await button(page, /^All \d/).click();
   const item = page.locator('.row-open').first();
   await item.focus();
   await page.keyboard.press('Enter');
@@ -251,6 +251,57 @@ test('the core decision and the builder are keyboard and contrast checked', asyn
   await button(page, 'Rescore').click();
   await noMajorAccessibilityIssues(page);
 });
+
+const studies = existsSync('evidence/studies')
+  ? readdirSync('evidence/studies')
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => JSON.parse(readFileSync('evidence/studies/' + name, 'utf8')) as typeof source)
+  : [];
+
+test('the overview answers each comparison and leads to its runs', async ({ page }) => {
+  test.skip(!studies.length, 'Only one recorded comparison');
+  await page.goto('/');
+  // Other tests may have saved a rescored copy under "Your experiments".
+  const rows = page.locator('.overview-group').first().locator('.comparison');
+  await expect(page.locator('h1')).toHaveText('Did the change make the agent better?');
+  await expect(rows).toHaveCount(studies.length + 1);
+  await noMajorAccessibilityIssues(page);
+  for (const { run } of studies) {
+    const passed = run.cells.filter((c) => c.side === 'candidate' && c.score?.pass).length;
+    const rate = ((passed / (run.cells.length / 2)) * 100).toFixed(1).replace(/\.0$/, '') + '%';
+    await expect(rows.filter({ hasText: run.spec.name })).toContainText(rate);
+  }
+  const target = studies[0]!.run;
+  await rows.filter({ hasText: target.spec.name }).click();
+  await expect(page.locator('h1')).toHaveText(target.spec.name);
+  await expect(page.locator('.tasks tbody tr')).toHaveCount(target.spec.tasks.length);
+  await button(page, 'All comparisons').click();
+  await expect(rows).toHaveCount(studies.length + 1);
+});
+
+test('one offline report holds every comparison', async ({ page }, testInfo) => {
+  test.skip(!studies.length, 'Only one recorded comparison');
+  const file = testInfo.outputPath('all.html');
+  writeFileSync(file, offlineReport([source.run, ...studies.map((s) => s.run)]));
+  await page.goto(pathToFileURL(file).href);
+  await expect(page.locator('.comparison')).toHaveCount(studies.length + 1);
+  await page.locator('.comparison').filter({ hasText: source.run.spec.name }).click();
+  await expect(page.locator('.tasks tbody tr')).toHaveCount(24);
+  await button(page, 'All comparisons').click();
+  await expect(page.locator('.comparison')).toHaveCount(studies.length + 1);
+});
+
+for (const width of [360, 768, 1360]) {
+  test('no horizontal overview overflow at ' + width + 'px', async ({ page }) => {
+    test.skip(!studies.length, 'Only one recorded comparison');
+    await page.setViewportSize({ width, height: 810 });
+    await page.goto('/');
+    await expect(page.locator('.comparison').first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
+      false,
+    );
+  });
+}
 
 for (const width of [360, 768, 1360]) {
   test('no horizontal page overflow at ' + width + 'px', async ({ page }) => {

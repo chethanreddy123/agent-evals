@@ -38,6 +38,29 @@ export const outcomeName = {
   mixed: 'Mixed tie',
   missing: 'Unfinished',
 };
+/** Plain answers to "is it better?" and what each one means. */
+export const answers = {
+  better: {
+    title: 'Better',
+    tone: 'green',
+    meaning: 'More tasks improved than chance would explain, and the 95% interval is above zero.',
+  },
+  worse: {
+    title: 'Worse',
+    tone: 'red',
+    meaning: 'More tasks got worse than chance would explain, and the interval is below zero.',
+  },
+  tie: {
+    title: 'Same',
+    tone: 'neutral',
+    meaning: 'Every task had the same pass rate before and after. This does not prove equality.',
+  },
+  inconclusive: {
+    title: 'Not proven',
+    tone: 'amber',
+    meaning: 'Some tasks changed, but too few to rule out chance. Add tasks to learn more.',
+  },
+} as const;
 export const statusLabel: Record<Status, string> = {
   complete: 'Completed',
   queued: 'Queued',

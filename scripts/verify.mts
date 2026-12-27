@@ -1,25 +1,50 @@
+// Recheck recorded evidence. Without a path, every recording in evidence/ is checked.
 import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
 import { digest, verifyRecording } from '../src/server/protocol.js';
+import { recordedEvidence } from '../src/server/store.js';
 import { compare, metrics } from '../src/shared/analysis.js';
 import type { Experiment } from '../src/shared/contract.js';
-import assert from 'node:assert/strict';
 
-const path = process.argv[2] ?? 'evidence/experiment.json';
-const data = JSON.parse(readFileSync(path, 'utf8')) as { run: Experiment; sha256: string };
-assert.equal(digest(data.run), data.sha256, 'Evidence digest does not match');
-verifyRecording(data.run);
-const { rows, ...stats } = compare(data.run);
-console.log(
-  JSON.stringify(
-    {
-      verified: data.run.id,
-      sha256: data.sha256,
-      pairs: rows.length,
-      baselineUsage: metrics(data.run, 'baseline'),
-      candidateUsage: metrics(data.run, 'candidate'),
-      ...stats,
-    },
-    null,
-    2,
-  ),
-);
+const asked = process.argv.slice(2);
+const percent = (n: number | null) => (n === null ? '—' : (n * 100).toFixed(1) + '%');
+let runs = 0;
+const table = (asked.length ? asked : recordedEvidence()).map((path) => {
+  const data = JSON.parse(readFileSync(path, 'utf8')) as { run: Experiment; sha256: string };
+  assert.equal(digest(data.run), data.sha256, `Evidence digest does not match: ${path}`);
+  // Regrades every stored answer and checks pairing, sessions, tokens and loaded settings.
+  verifyRecording(data.run);
+  const { rows, ...stats } = compare(data.run);
+  const usage = [metrics(data.run, 'baseline'), metrics(data.run, 'candidate')];
+  runs += data.run.cells.length;
+  if (asked.length)
+    console.log(
+      JSON.stringify(
+        {
+          verified: data.run.id,
+          sha256: data.sha256,
+          pairs: rows.length,
+          baselineUsage: usage[0],
+          candidateUsage: usage[1],
+          ...stats,
+        },
+        null,
+        2,
+      ),
+    );
+  const fees = usage.map((u) => u.estimated);
+  return {
+    comparison: data.run.spec.name,
+    runs: data.run.cells.length,
+    before: percent(stats.baseline),
+    after: percent(stats.candidate),
+    'better/worse': `${stats.gains}/${stats.losses}`,
+    interval: stats.interval ? stats.interval.map(percent).join(' to ') : 'none',
+    p: Number(stats.p?.toFixed(4)),
+    verdict: stats.verdict,
+    critical: stats.critical.length,
+    'fees $': fees.includes(null) ? null : Number((fees[0]! + fees[1]!).toFixed(2)),
+  };
+});
+console.table(table);
+console.log(`Verified ${table.length} comparisons and ${runs} agent runs.`);
