@@ -174,3 +174,25 @@ test('a cancelled run stops the provider request', async (t) => {
   );
   await stopped;
 });
+
+test('a Gemini tool call keeps its signature between turns', async (t) => {
+  const sent: { messages: { tool_calls?: object[] }[] }[] = [];
+  const call = { id: 'call-1', type: 'function', function: { name: 'todo_list', arguments: '{}' } };
+  const extra_content = { google: { thought_signature: 'opaque' } };
+  const { post } = await start(t, { GEMINI_API_KEY: 'test-key' }, async (_url, init) => {
+    sent.push(JSON.parse(String(init?.body)));
+    const message = { role: 'assistant', tool_calls: [{ ...call, extra_content }] };
+    return Response.json({
+      ...answer,
+      model: 'gemini-4-hydrogen',
+      choices: [{ finish_reason: 'tool_calls', message }],
+    });
+  });
+  const first = { ...body, model: 'gemini-4-hydrogen' };
+  const reply = (await (await post(first)).json()) as { choices: { message: object }[] };
+  assert.equal((reply.choices[0]!.message as { content: unknown }).content, null);
+  const assistant = { role: 'assistant', content: null, tool_calls: [call] };
+  const result = { role: 'tool', tool_call_id: 'call-1', content: 'ok' };
+  await post({ ...first, messages: [...body.messages, assistant, result] });
+  assert.deepEqual(sent[1]!.messages[1]!.tool_calls, [{ ...call, extra_content }]);
+});

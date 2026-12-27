@@ -5,10 +5,14 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { cloudModels, providers, type CloudModel, type Provider } from './cloud-models.mjs';
 import { vertexAccess } from './vertex.mjs';
 
+interface ToolCall {
+  id: string;
+  extra_content?: unknown;
+}
 interface Reply {
   model?: string;
   choices?: {
-    message: { role: string; content: string | null; tool_calls?: unknown };
+    message: { role: string; content?: string | null; tool_calls?: ToolCall[] };
     finish_reason: string;
   }[];
   usage?: {
@@ -60,7 +64,12 @@ export function normalizeReply(model: CloudModel, data: Reply) {
   return {
     model: model.id,
     choices: data.choices.map(({ message, finish_reason }) => ({
-      message: { role: message.role, content: message.content, tool_calls: message.tool_calls },
+      // Gemini omits the content of a message that only calls a tool.
+      message: {
+        role: message.role,
+        content: message.content ?? null,
+        tool_calls: message.tool_calls,
+      },
       finish_reason,
     })),
     usage,
@@ -98,6 +107,35 @@ export function configuredProviders(env: NodeJS.ProcessEnv, send: typeof fetch =
   return access;
 }
 
+// Gemini attaches a signature to each tool call and requires it back on the next
+// turn. Hermes does not carry it, so remember it here for the length of a run.
+export function toolSignatures(limit = 200) {
+  const saved = new Map<string, unknown>();
+  return {
+    remember(data: Reply) {
+      for (const choice of data.choices ?? [])
+        for (const call of choice.message.tool_calls ?? [])
+          if (call.extra_content !== undefined) saved.set(call.id, call.extra_content);
+      for (const id of saved.keys()) {
+        if (saved.size <= limit) break;
+        saved.delete(id);
+      }
+    },
+    restore(messages: unknown[]) {
+      return messages.map((message) => {
+        const calls = (message as { tool_calls?: ToolCall[] | null }).tool_calls;
+        if (!calls?.some((call) => saved.has(call.id))) return message;
+        return {
+          ...(message as object),
+          tool_calls: calls.map((call) =>
+            saved.has(call.id) ? { ...call, extra_content: saved.get(call.id) } : call,
+          ),
+        };
+      });
+    },
+  };
+}
+
 function errorCode(text: string) {
   try {
     const body = JSON.parse(text) as unknown;
@@ -113,6 +151,7 @@ function errorCode(text: string) {
 export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
   const access = configuredProviders(env, send);
   const enabled = cloudModels.filter((m) => access.has(m.provider));
+  const signatures = toolSignatures();
   return createServer(async (req, res) => {
     const reply = (status: number, value: unknown) => {
       if (res.destroyed || res.writableEnded) return;
@@ -153,11 +192,16 @@ export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
           body: JSON.stringify({
             ...providerRequest(model, body),
             model: prefix + model.id,
+            messages: signatures.restore(body.messages),
           }),
           signal,
           redirect: 'error',
         });
-        if (response.ok) return reply(200, normalizeReply(model, (await response.json()) as Reply));
+        if (response.ok) {
+          const data = (await response.json()) as Reply;
+          signatures.remember(data);
+          return reply(200, normalizeReply(model, data));
+        }
         // No answer was produced, so repeating a throttled request cannot pick a better one.
         const retry = response.status === 429 || response.status === 503;
         const code = errorCode(await response.text());
