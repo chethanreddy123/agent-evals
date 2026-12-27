@@ -47,7 +47,7 @@ The last row. The customer only asked for messages to stop, the rule was loaded,
 
 ### What each change did
 
-- **Skill: helped on every model we tried.** Between three and seven tasks improved on each model, and none got worse on any of them. @@PROVEN@@
+- **Skill: the pass rate rose on every model we tried.** @@RANGE@@ tasks improved on each model, and none got worse on any of them. @@PROVEN@@
 - **Model: not proven.** Moving from GLM 5.4 to GLM 5.3 improved three tasks and hurt one. That is too few changes to call.
 - **Memory: no sign of a gain.** A short version of the desk rules, stored as Hermes memory, improved three tasks and hurt four. The wording is shorter than the skill, so this does not show that skills work better than memory in general.
 - **Tools: slower and more expensive, with no proven gain.** The agent used its task list in 46 of 48 runs. Median time went from 3.4 to 6.6 seconds and fees from $0.16 to $0.42. Three tasks improved and one got worse.
@@ -58,7 +58,7 @@ The last row. The customer only asked for messages to stop, the rule was loaded,
 
 ### How much do results move by chance?
 
-GLM 5.4 without any change was measured in three separate comparisons with identical settings. It passed 35, 36 and 34 of 48 runs. A difference of one or two runs therefore means nothing.
+GLM 5.4 without any change was measured three times with identical settings and passed 35, 36 and 34 of 48 runs. GLM 5.3 was measured twice and passed 38 and 41. A difference of three runs can therefore be chance.
 
 ## How it was run
 

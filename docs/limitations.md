@@ -12,10 +12,10 @@
 
 ## About the recorded runs
 
-- **OpenAI models were not tested.** The adapter supports them and has unit tests, but no OpenAI comparison was run.
+- **OpenAI models were not tested.** The adapter supports them and has unit tests, but it has never been used with a working key.
 - **Gemini ran through Google's Vertex AI.** Fees use the list prices on Google's AI Studio page.
 - **Gemini 3.8 Flash used a higher output limit** than the other models, 8,192 tokens instead of 2,048. The [plan](cloud-plan.md) explains why.
-- **Several comparisons ran at the same time on one laptop.** Compare times within a row, not between rows.
+- **Several comparisons ran at the same time on one laptop**, each on its own copy of the server. Compare times within a row, not between rows.
 - **Four of the GLM recordings do not state the reasoning effort.** It was low for all of them. Later recordings store it.
 - **The recordings were made while this app was still being developed.** The tasks, grading rules and Hermes version are the same in all of them.
 - **The GitHub Actions workflow has never run**, because the repository has no remote. The same commands pass locally.

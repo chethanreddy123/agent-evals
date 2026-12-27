@@ -202,7 +202,7 @@ export class ModelBoundary {
       });
       if (!upstream.ok || !upstream.body) {
         await upstream.body?.cancel();
-        throw new EngineError('provider', `Local model returned HTTP ${upstream.status}.`);
+        throw new EngineError('provider', `Model server returned HTTP ${upstream.status}.`);
       }
       const response = completion.parse(await readLimited(upstream.body));
       const choice = response.choices[0]!,

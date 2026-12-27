@@ -16,7 +16,7 @@ npm start
 
 Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locked dependencies and builds the app.
 
-**No Node?** The submitted ZIP includes `OPEN_RESULTS.html`. It opens in any browser, works offline and contains every recorded run.
+**No Node?** The submitted ZIP includes `OPEN_RESULTS.html`. It opens in any browser, works offline and contains every recorded run. To build it yourself, run `npm run report` and open `dist/review.html`.
 
 ## The main result
 
@@ -30,7 +30,9 @@ Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locke
 | Median time per run | 3.3 s | 3.2 s |
 | Estimated model fees | $0.16 | $0.18 |
 
-The gain is 22.9 points, with a 95% interval of 8.3 to 39.6 and p = 0.016. In one of its two runs, the improved agent still allowed a calendar change for a customer who only asked to stop messages. That is a critical task, so the app says **hold the release**.
+**How sure are we?** Seven tasks changed and all seven improved. If the skill did nothing, a split like that would happen about 1.6% of the time. The likely range for the gain is 8.3 to 39.6 points. We ran several comparisons, and this one alone would not pass a stricter test that allows for that. The same skill also raised the pass rate on every other model we tried, which supports it.
+
+**Why hold the release?** One customer only asked to stop messages. In one of two runs, the improved agent still allowed a calendar change. That is a critical task, so one miss is enough.
 
 @@TABLE@@
 
@@ -49,6 +51,8 @@ The gain is 22.9 points, with a 95% interval of 8.3 to 39.6 and p = 0.016. In on
 | --- | --- | --- |
 | `npm run live` | Qwen3 4B on your computer, free | Apple silicon, Git, [uv](https://docs.astral.sh/uv/), 2.3 GB download |
 | `npm run cloud` | GLM, OpenAI or Gemini | Git, uv, and a key in `.env` (copy `.env.example`) |
+
+OpenAI support has unit tests but has not been tried with a working key.
 
 Then choose **New experiment**. Define tasks and scoring, change the model, skill, memory or tools, and select **Run experiment**. For a quick first run, import [quick-check.json](sample/quick-check.json): 2 tasks, 4 runs. The [operating guide](docs/running.md) covers other model servers, the command line and troubleshooting.
 

@@ -58,7 +58,7 @@ export const answers = {
   inconclusive: {
     title: 'Not proven',
     tone: 'amber',
-    meaning: 'Some tasks changed, but too few to rule out chance. Add tasks to learn more.',
+    meaning: 'Some tasks changed, but it could be chance. Add tasks to learn more.',
   },
 } as const;
 export const statusLabel: Record<Status, string> = {

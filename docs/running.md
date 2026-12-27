@@ -45,12 +45,12 @@ npm run cloud
 The model menus list only providers that have a key. Gemini accepts either an API key or a Vertex AI service account file with its project. To rerun the recorded comparisons, use a second terminal. Give the results a new folder, because a finished recording is never overwritten.
 
 ```sh
-STUDY_DIR=.local/rerun npm run study -- --pilot --all
+npm run study -- --pilot --all
 STUDY_DIR=.local/rerun npm run study -- skill-on-glm-5.4
 npm run study
 ```
 
-The first line is a small check with 2 tasks per comparison. The second runs one full comparison of 96 agent runs. The last prints every available name. Prices and model settings live in [one table](../scripts/cloud-models.mts). Check them against the provider before a large run.
+The first line is a small check with 2 tasks per comparison. The second runs one full comparison of 96 agent runs. The last prints every available name. Start the server with `EVAL_MAX_TOKENS=8192 npm run cloud` to repeat Gemini 3.8 Flash exactly as recorded. Prices and model settings live in [one table](../scripts/cloud-models.mts). Check them against the provider before a large run.
 
 ## Bring an existing model server
 

@@ -4,7 +4,7 @@ Each assumption says what it affects, so you can disagree with it and know what 
 
 | # | Assumption | Why | If it is wrong |
 | --- | --- | --- | --- |
-| 1 | "Better" means a higher pass rate on the same tasks, with no miss on a critical task. | A team needs one release answer. Averages can hide a dangerous mistake. | Change the scoring rule or the critical flags, then use **Rescore** on the saved answers. |
+| 1 | "Better" means more tasks pass than chance would explain. "Safe to release" also needs no miss on a critical task. | An average can hide a dangerous mistake, so the two answers are kept apart. | Change the scoring rule or the critical flags, then use **Rescore** on the saved answers. |
 | 2 | One comparison has exactly two configurations, a baseline and a candidate. | It keeps the statistics and the decision easy to explain. | Compare three or more by running several pairs. The overview lists them together. |
 | 3 | The task is the unit of evidence. Repeats measure consistency. | Asking the same question twice does not add a new customer. | Counting every run separately would make the results look more certain than they are. |
 | 4 | Correct answers can be written down in advance and checked by code. | A reviewer can reproduce every grade without trusting a judge model. | Open-ended writing needs human labels or a calibrated judge, which this version does not include. |

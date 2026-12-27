@@ -39,7 +39,7 @@ const asked = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
 const chosen = process.argv.includes('--all') ? [...studies.keys()] : asked;
 if (!chosen.length || chosen.some((slug) => !studies.has(slug))) {
   console.log('Choose --all or one or more of:\n' + [...studies.keys()].join('\n'));
-  process.exit(1);
+  process.exit(asked.length ? 1 : 0);
 }
 const folder = process.env.STUDY_DIR ?? (pilot ? '.local/pilot' : 'evidence/studies');
 const api = `http://127.0.0.1:${process.env.EVAL_PORT ?? 4321}/api`;

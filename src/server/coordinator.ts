@@ -60,7 +60,7 @@ export class Coordinator {
     if (!health.ready) throw new ServiceUnavailableException(health.reason);
     const { spec } = request;
     if (![spec.baseline, spec.candidate].every((a) => health.enabledModels.includes(a.model)))
-      throw new BadRequestException('Select an available local model for each configuration.');
+      throw new BadRequestException('Select an available model for each configuration.');
     const run = newExperiment(spec, health.runtime);
     this.store.insert(run, key, hash);
     const controller = new AbortController();

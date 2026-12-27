@@ -8,7 +8,7 @@ Token counts come from each provider's response and are stored with every run. F
 
 @@COSTS@@
 
-List prices were checked on 27 December 2026. These figures charge cached input at the full price, so they are slightly high. They are estimates, not invoices. Setup checks and one unfinished comparison are not in the table. The unfinished one used about $0.23.
+List prices were checked on 27 December 2026. Gemini 3.8 Flash is at an introductory price until 31 December 2026 and doubles on 1 January 2027. These figures charge cached input at the full price, so they are slightly high. They are estimates, not invoices. Setup checks and one unfinished comparison are not in the table. The unfinished one used about $0.23.
 
 ## Estimate your own
 
@@ -24,6 +24,8 @@ On GLM, a run uses about 2,200 input tokens without the skill and 2,500 with it,
 | Recorded size, 24 tasks × 2 repeats | 96 | $0.34 | $2.00 |
 | Largest allowed | 200 | $0.71 | $4.20 |
 | Nightly recorded size for a month | 2,880 | $10 | $60 |
+
+The flagship column assumes GLM's token counts. A model that reasons more will cost more.
 
 ## Costs outside model fees
 

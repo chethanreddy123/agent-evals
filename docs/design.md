@@ -41,11 +41,12 @@ flowchart TD
 | Decision | Reason | Trade-off |
 | --- | --- | --- |
 | Store one definition and the full execution plan before model calls | A lost connection does not lose completed answers or silently start a new test. | Results take local disk space. |
-| Run two agents sequentially per task | Bound memory and avoid two requests competing for a laptop GPU. Alternate which agent goes first and reverse on the next repeat. | Less throughput. Shared prefix caches can still affect timing. |
+| Run two agents sequentially per task | Two requests never compete for the laptop. Alternate which agent goes first and reverse on the next repeat. | Less throughput. Shared prefix caches can still affect timing. |
 | Start Hermes from an empty directory for every answer | Conversations, memories and task lists cannot intentionally carry over to the next case. | Includes process startup in latency. |
 | Inspect the model request at a local adapter | The selected skill must actually arrive in the system text. Capture the offered tools, model, usage and completion status. | Limited to the supported non-streaming chat protocol. |
 | Score typed outputs without a judge model | A reviewer can reproduce every failure and change a rule without calling the model. | A factually sound paraphrase may fail an exact check. |
 | Keep hosted keys in a separate loopback adapter | Hermes and saved evidence never see a key. All providers go through the same checks as the local model. | Each provider's request differences must be maintained in one table. |
+| One small NestJS module with one controller | There is one resource, the experiment. The coordinator, store and runner are plain classes, so tests can create them without a framework. | A larger product should split them into feature modules with injected services. |
 | Open on one row per comparison | The first question is "did this change help?". Details are one click away. | The overview hides per-task disagreement until a row is opened. |
 | Review changes at task level | One refusal with a dangerous write can be more important than several correct bookings. | Critical policy and labels require domain review. |
 
@@ -90,7 +91,7 @@ For each task, take the mean binary pass score across repeats for each agent. Su
 
 [The analysis](../src/shared/analysis.ts) keeps both agents and all repeats together while resampling task IDs with replacement 10,000 times. It reports the 2.5th and 97.5th percentiles with linear interpolation and a fixed seed. If all differences are identical it withholds a degenerate interval. See the [paired bootstrap description](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html).
 
-The two-sided sign test asks how surprising the split between gains and losses would be if each changed task were equally likely to go either way. Among `n` changed tasks, double the lower binomial tail through the smaller count and cap at 1. Ties affect the mean but have no direction. For one binary outcome per task this is the [exact McNemar test](https://www.statsmodels.org/stable/generated/statsmodels.stats.contingency_tables.mcnemar.html). The test measures direction, the interval measures average magnitude. They can disagree.
+The two-sided sign test asks how surprising the split between gains and losses would be if each changed task were equally likely to go either way. Count the tasks that got better and the tasks that got worse, then ask how often a fair coin would give a split at least this uneven. Tasks that did not change are left out. For one binary outcome per task this is the [exact McNemar test](https://www.statsmodels.org/stable/generated/statsmodels.stats.contingency_tables.mcnemar.html). The test measures direction, the interval measures average magnitude. They can disagree.
 
 A direction is supported only if the 95% interval excludes zero and the sign test agrees at p < 0.05. The UI distinguishes a tie on every task from insufficient evidence, missing pairs and an offsetting mix of gains and losses. Any candidate miss on a critical case blocks release. The interface calls these results Better, Worse, Same and Not proven. A tie on this set cannot establish equivalence. Neither statistic is a probability of success in production.
 
