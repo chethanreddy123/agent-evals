@@ -31,9 +31,10 @@ Added after the GLM runs had started and before any OpenAI or Gemini request. It
 | --- | --- | --- |
 | Skill, OpenAI flagship | GPT-6.3 Astra | GPT-6.3 Astra + routing skill |
 | Skill, OpenAI small | GPT-6 Luna | GPT-6 Luna + routing skill |
-| Skill, Google flagship | Gemini 4 Carbon | Gemini 4 Carbon + routing skill |
-| Skill, Google small | Gemini Helium | Gemini Helium + routing skill |
+| Skill, Google newer | Gemini 4 Hydrogen | Gemini 4 Hydrogen + routing skill |
+| Skill, Google older | Gemini 3.8 Flash | Gemini 3.8 Flash + routing skill |
 
+- Changed before any Gemini comparison ran: this plan first named Gemini 4 Carbon and Gemini Helium. The available Google Cloud project does not have access to them, so the two newest models it can use replaced them.
 - Same tasks, scoring, repeats and rules. 96 agent runs per comparison, 384 in total.
 - Low reasoning effort. OpenAI's documentation says some reasoning models require the default temperature, so the adapter leaves it unset for both OpenAI models. Each recorded model revision states which was used.
 - Skill results are comparisons within one model. Pass rates across providers come from different runs, so ranking models from them is descriptive only.

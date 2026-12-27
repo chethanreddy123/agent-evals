@@ -1,15 +1,19 @@
 // Hosted-model mode. One process serves the workbench and a loopback adapter.
 import type { AddressInfo } from 'node:net';
 import { cloudModels, providers, revision } from './cloud-models.mjs';
-import { cloudProxy } from './cloud-proxy.mjs';
+import { cloudProxy, configuredProviders } from './cloud-proxy.mjs';
 import { prepareHermes } from './live.mjs';
 
 export async function launchCloud() {
-  const names = Object.values(providers).map((p) => p.key);
+  const names = [
+    ...Object.values(providers).map((p) => p.key as string),
+    'GOOGLE_APPLICATION_CREDENTIALS',
+    'VERTEX_AI_PROJECT_ID',
+  ];
   const keys = Object.fromEntries(names.map((name) => [name, process.env[name]?.trim()]));
-  const enabled = cloudModels.filter((m) => keys[providers[m.provider].key]);
-  if (!enabled.length)
-    throw Error(`Copy .env.example to .env and set at least one of ${names.join(', ')}.`);
+  const ready = configuredProviders(keys);
+  const enabled = cloudModels.filter((m) => ready.has(m.provider));
+  if (!enabled.length) throw Error(`Copy .env.example to .env and set at least one provider.`);
   // Only the adapter closure keeps the keys from here on.
   for (const name of names) delete process.env[name];
   prepareHermes();

@@ -2,7 +2,8 @@
 // http://127.0.0.1. Keys stay in this process and are never logged or stored.
 import { createServer } from 'node:http';
 import { setTimeout as wait } from 'node:timers/promises';
-import { cloudModels, providers, type CloudModel } from './cloud-models.mjs';
+import { cloudModels, providers, type CloudModel, type Provider } from './cloud-models.mjs';
+import { vertexAccess } from './vertex.mjs';
 
 interface Reply {
   model?: string;
@@ -42,7 +43,7 @@ export function providerRequest(model: CloudModel, body: ChatBody): Record<strin
 // everything that is not prompt when the provider reports a larger total.
 export function normalizeReply(model: CloudModel, data: Reply) {
   // Some providers answer with a dated snapshot of the requested model.
-  const served = data.model?.replace(/^models\//, '');
+  const served = data.model?.replace(/^(models|google)\//, '');
   if (!served || !(served === model.id || served.startsWith(model.id + '-20')))
     throw Error('Unexpected model in the response');
   if (!data.choices?.length) throw Error('Empty response');
@@ -66,8 +67,33 @@ export function normalizeReply(model: CloudModel, data: Reply) {
   };
 }
 
+export interface Access {
+  url: string;
+  /** Vertex AI prefixes Google models with their publisher. */
+  prefix: string;
+  token: () => Promise<string>;
+}
+/** Each provider that has credentials. Gemini accepts an API key or a Vertex AI service account. */
+export function configuredProviders(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
+  const access = new Map<Provider, Access>();
+  for (const [name, { key, url }] of Object.entries(providers) as [
+    Provider,
+    (typeof providers)[Provider],
+  ][]) {
+    const value = env[key]?.trim();
+    if (value) access.set(name, { url, prefix: '', token: async () => value });
+  }
+  const file = env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
+  if (file && !access.has('gemini')) {
+    const vertex = vertexAccess(file, env.VERTEX_AI_PROJECT_ID?.trim(), send);
+    access.set('gemini', { ...vertex, prefix: 'google/' });
+  }
+  return access;
+}
+
 export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
-  const enabled = cloudModels.filter((m) => env[providers[m.provider].key]);
+  const access = configuredProviders(env, send);
+  const enabled = cloudModels.filter((m) => access.has(m.provider));
   return createServer(async (req, res) => {
     const reply = (status: number, value: unknown) => {
       if (res.destroyed || res.writableEnded) return;
@@ -91,13 +117,16 @@ export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as ChatBody;
       const model = enabled.find((m) => m.id === body.model);
       if (!model || !Array.isArray(body.messages) || body.stream !== false) return reply(400, {});
-      const { url, key } = providers[model.provider];
+      const { url, prefix, token } = access.get(model.provider)!;
       const deadline = AbortSignal.timeout(115000);
       for (let attempt = 1; ; attempt++) {
         const response = await send(url + '/chat/completions', {
           method: 'POST',
-          headers: { authorization: `Bearer ${env[key]}`, 'content-type': 'application/json' },
-          body: JSON.stringify(providerRequest(model, body)),
+          headers: { authorization: `Bearer ${await token()}`, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            ...providerRequest(model, body),
+            model: prefix + model.id,
+          }),
           signal: deadline,
           redirect: 'error',
         });

@@ -55,8 +55,9 @@ export const cloudModels: CloudModel[] = [
   model('glm', 'glm-5.3', 'GLM 5.3', 1.4, 4.4),
   model('openai', 'gpt-6.3-astra', 'GPT-6.3 Astra', 8, 40, { temperature: null }),
   model('openai', 'gpt-6-luna', 'GPT-6 Luna', 0.1, 0.5, { temperature: null }),
-  model('gemini', 'gemini-4-carbon', 'Gemini 4 Carbon', 4, 20),
-  model('gemini', 'gemini-helium', 'Gemini Helium', 1.5, 7.5),
+  model('gemini', 'gemini-4-hydrogen', 'Gemini 4 Hydrogen', 1.5, 7.5),
+  // Introductory price until 31 December 2026. It doubles on 1 January 2027.
+  model('gemini', 'gemini-3.8-flash', 'Gemini 3.8 Flash', 0.75, 3.75),
 ];
 export const revision = (m: CloudModel) =>
   [

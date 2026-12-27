@@ -1,5 +1,9 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, createVerify } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { cloudProxy, normalizeReply, providerRequest } from '../scripts/cloud-proxy.mjs';
 import { cloudModels } from '../scripts/cloud-models.mjs';
@@ -36,7 +40,7 @@ test('each provider receives its supported output limit and temperature', () => 
   const openai = providerRequest(find('gpt-6.3-astra'), body);
   assert.equal(openai.max_completion_tokens, 2048);
   assert.ok(!('max_tokens' in openai) && !('temperature' in openai));
-  const gemini = providerRequest(find('gemini-4-carbon'), body);
+  const gemini = providerRequest(find('gemini-4-hydrogen'), body);
   assert.equal(gemini.max_tokens, 2048);
   assert.equal(gemini.temperature, 0);
 });
@@ -82,4 +86,38 @@ test('a rejected request is reported once and never retried', async (t) => {
   });
   assert.equal((await post(body)).status, 400);
   assert.equal(calls, 1);
+});
+
+test('a Vertex service account signs in once and calls the publisher model', async (t) => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const dir = mkdtempSync(join(tmpdir(), 'vertex-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const file = join(dir, 'account.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      type: 'service_account',
+      project_id: 'example',
+      client_email: 'runner@example.test',
+      private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+    }),
+  );
+  const calls: string[] = [];
+  const { post } = await start(t, { GOOGLE_APPLICATION_CREDENTIALS: file }, async (url, init) => {
+    calls.push(String(url));
+    if (String(url).includes('oauth2')) {
+      const jwt = (init?.body as URLSearchParams).get('assertion')!.split('.');
+      const valid = createVerify('RSA-SHA256').update(`${jwt[0]}.${jwt[1]}`);
+      assert.ok(valid.verify(publicKey, jwt[2]!, 'base64url'));
+      return Response.json({ access_token: 'short-lived', expires_in: 3600 });
+    }
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer short-lived');
+    const { model } = JSON.parse(String(init?.body)) as { model: string };
+    assert.equal(model, 'google/gemini-4-hydrogen');
+    return Response.json({ ...answer, model });
+  });
+  for (let i = 0; i < 2; i++)
+    assert.equal((await post({ ...body, model: 'gemini-4-hydrogen' })).status, 200);
+  assert.equal(calls.filter((url) => url.includes('oauth2')).length, 1);
+  assert.match(calls.at(-1)!, /projects\/example\/locations\/global/);
 });
