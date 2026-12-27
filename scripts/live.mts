@@ -78,7 +78,7 @@ function portTaken(port: number) {
     socket.once('error', () => resolve(false));
   });
 }
-function prepareHermes() {
+export function prepareHermes() {
   mkdirSync(root, { recursive: true });
   if (!process.env.HERMES_BIN) {
     process.env.HERMES_BIN = hermes();

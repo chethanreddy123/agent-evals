@@ -22,3 +22,19 @@ Each comparison changes one setting and keeps everything else equal.
 - Report the first complete run of each comparison, whatever it shows. An interrupted run is kept separately and rerun in full with the same definition.
 - Each comparison uses the same interval, sign test and critical-miss rule as the first experiment. The p-values are not corrected for making several comparisons, so one result near 0.05 is weak evidence.
 - The seeded memory is a shorter wording of the skill policy. Comparing memory with skill would mix wording and delivery, so no such claim is made.
+
+## Addition · OpenAI and Gemini
+
+Added after the GLM runs had started and before any OpenAI or Gemini request. It does not change the GLM plan.
+
+| Comparison | Baseline | Candidate |
+| --- | --- | --- |
+| Skill, OpenAI flagship | GPT-6.3 Astra | GPT-6.3 Astra + routing skill |
+| Skill, OpenAI small | GPT-6 Luna | GPT-6 Luna + routing skill |
+| Skill, Google flagship | Gemini 4 Carbon | Gemini 4 Carbon + routing skill |
+| Skill, Google small | Gemini Helium | Gemini Helium + routing skill |
+
+- Same tasks, scoring, repeats and rules. 96 agent runs per comparison, 384 in total.
+- Low reasoning effort. OpenAI's documentation says some reasoning models require the default temperature, so the adapter leaves it unset for both OpenAI models. Each recorded model revision states which was used.
+- Skill results are comparisons within one model. Pass rates across providers come from different runs, so ranking models from them is descriptive only.
+- A throttled request (HTTP 429 or 503) is retried up to three times. No answer existed yet, so a retry cannot select a better one. It does add latency.

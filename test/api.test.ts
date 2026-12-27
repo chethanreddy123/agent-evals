@@ -25,7 +25,7 @@ async function harness(t: TestContext, runner: Inference, available = true) {
     runtime: settings.runtime,
     reason: 'No local provider.',
   });
-  const coordinator = new Coordinator(settings, new Store(dir, ''), runner);
+  const coordinator = new Coordinator(settings, new Store(dir), runner);
   const app = await createApplication(coordinator, 4321);
   t.after(async () => {
     await app.close();

@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node scripts/start.mts",
     "live": "node scripts/start.mts --live",
-    "glm": "npm run build && node dist/scripts/glm.mjs",
+    "cloud": "node --env-file-if-exists=.env scripts/start.mts --cloud",
+    "study": "node dist/scripts/study.mjs",
     "build": "npm run build:server && vite build",
     "build:server": "tsc -p tsconfig.server.json",
     "check": "tsc --noEmit -p tsconfig.server.json && vue-tsc --noEmit -p tsconfig.client.json",

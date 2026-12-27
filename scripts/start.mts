@@ -28,5 +28,8 @@ npm('run', 'build');
 if (process.argv.includes('--live')) {
   const live = await import(pathToFileURL(resolve('dist/scripts/live.mjs')).href);
   await live.launch();
+} else if (process.argv.includes('--cloud')) {
+  const cloud = await import(pathToFileURL(resolve('dist/scripts/cloud.mjs')).href);
+  await cloud.launchCloud();
 }
 await import(pathToFileURL(resolve('dist/src/server/main.js')).href);

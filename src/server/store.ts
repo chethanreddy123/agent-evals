@@ -17,6 +17,16 @@ interface KeyRow {
   id: string;
   request_hash: string;
 }
+/** Recorded evidence shipped with the repository, in a stable order. */
+export function recordedEvidence(root = 'evidence'): string[] {
+  const studies = join(root, 'studies');
+  return [
+    join(root, 'experiment.json'),
+    ...(existsSync(studies) ? readdirSync(studies).sort() : [])
+      .filter((name) => name.endsWith('.json'))
+      .map((name) => join(studies, name)),
+  ];
+}
 type Header = Omit<Experiment, 'cells'>;
 function summary(run: Experiment) {
   if (run.status !== 'complete') return null;
@@ -30,7 +40,7 @@ export class Store {
   private readonly db: DatabaseSync;
   private readonly owner: DatabaseSync;
   private closed = false;
-  constructor(dir: string, recording = 'evidence/experiment.json') {
+  constructor(dir: string, recordings: string[] = []) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     this.owner = new DatabaseSync(join(dir, 'worker.sqlite'));
     try {
@@ -56,38 +66,21 @@ export class Store {
         if (entry.status === 'queued' || entry.status === 'running')
           this.interrupt(entry.id, 'interrupted');
       }
-      if (recording && existsSync(recording)) {
-        const data = JSON.parse(readFileSync(recording, 'utf8')) as {
-          sha256: string;
-          run: Experiment;
-        };
-        if (digest(data.run) !== data.sha256) throw Error('Unexpected recording digest');
-        verifyRecording(data.run);
-        const current = this.db.prepare('SELECT id FROM experiments WHERE id=?').get(data.run.id);
-        if (!current) this.insert(data.run, null, data.sha256, true);
-        else if (digest(this.read(data.run.id)) !== data.sha256)
-          throw Error('Stored sample differs from the supplied recording.');
-      }
-      if (existsSync('evidence/glm')) {
-        for (const name of readdirSync('evidence/glm')
-          .filter((file) => file.endsWith('.json'))
-          .sort()) {
-          const data = JSON.parse(readFileSync(join('evidence/glm', name), 'utf8')) as {
-            sha256: string;
-            run: Experiment;
-          };
-          if (digest(data.run) !== data.sha256) throw Error('Unexpected GLM recording digest');
-          verifyRecording(data.run);
-          const current = this.db.prepare('SELECT id FROM experiments WHERE id=?').get(data.run.id);
-          if (!current) this.insert(data.run, null, data.sha256, true);
-          else if (digest(this.read(data.run.id)) !== data.sha256)
-            throw Error('Stored GLM recording differs.');
-        }
-      }
+      for (const path of recordings) this.importRecording(path);
     } catch (e) {
       this.close();
       throw e;
     }
+  }
+  // Supplied evidence is checked on every start and can never be edited.
+  private importRecording(path: string) {
+    const data = JSON.parse(readFileSync(path, 'utf8')) as { sha256: string; run: Experiment };
+    if (digest(data.run) !== data.sha256) throw Error(`Unexpected recording digest in ${path}`);
+    verifyRecording(data.run);
+    const current = this.db.prepare('SELECT id FROM experiments WHERE id=?').get(data.run.id);
+    if (!current) this.insert(data.run, null, data.sha256, true);
+    else if (digest(this.read(data.run.id)) !== data.sha256)
+      throw Error(`Stored sample differs from ${path}`);
   }
   close() {
     if (!this.closed) {

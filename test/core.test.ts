@@ -208,9 +208,9 @@ test('rescoring creates a separate result and refuses inferred or changed answer
 });
 test('an interrupted process cannot lose completed rows, double run, or claim a win', () => {
   const dir = mkdtempSync(join(tmpdir(), 'agent-db-'));
-  const first = new Store(dir, '');
+  const first = new Store(dir);
   try {
-    assert.throws(() => new Store(dir, ''), /Another/);
+    assert.throws(() => new Store(dir), /Another/);
     const r = newExperiment(sample, runtime);
     first.insert(r, 'key', 'hash');
     const row = { ...r.cells[0]!, state: 'running' as const };
@@ -224,7 +224,7 @@ test('an interrupted process cannot lose completed rows, double run, or claim a 
     });
     first.transition(r.id, { ...r.cells[1]!, state: 'running' });
     first.close();
-    const second = new Store(dir, '');
+    const second = new Store(dir);
     try {
       const saved = second.read(r.id);
       assert.equal(saved.status, 'incomplete');

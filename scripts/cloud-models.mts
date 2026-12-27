@@ -1,0 +1,67 @@
+// Hosted models and list prices, checked on 27 December 2026 against
+// docs.z.ai, developers.openai.com and aistudio.google.com. USD per million tokens.
+export const providers = {
+  glm: {
+    name: 'Z.AI',
+    key: 'ZHIPU_AI_API_KEY',
+    url: 'https://api.z.ai/api/paas/v4',
+    limitField: 'max_tokens',
+  },
+  openai: {
+    name: 'OpenAI',
+    key: 'OPENAI_API_KEY',
+    url: 'https://api.openai.com/v1',
+    limitField: 'max_completion_tokens',
+  },
+  gemini: {
+    name: 'Google',
+    key: 'GEMINI_API_KEY',
+    url: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    limitField: 'max_tokens',
+  },
+} as const;
+export type Provider = keyof typeof providers;
+export interface CloudModel {
+  id: string;
+  label: string;
+  provider: Provider;
+  context: number;
+  input: number;
+  output: number;
+  effort: 'none' | 'minimal' | 'low';
+  /** null keeps the provider default for models that reject a chosen temperature. */
+  temperature: number | null;
+}
+const model = (
+  provider: Provider,
+  id: string,
+  label: string,
+  input: number,
+  output: number,
+  options: Partial<CloudModel> = {},
+): CloudModel => ({
+  provider,
+  id,
+  label,
+  input,
+  output,
+  context: 1000000,
+  effort: 'low',
+  temperature: 0,
+  ...options,
+});
+export const cloudModels: CloudModel[] = [
+  model('glm', 'glm-5.4', 'GLM 5.4', 1.4, 4.4),
+  model('glm', 'glm-5.3', 'GLM 5.3', 1.4, 4.4),
+  model('openai', 'gpt-6.3-astra', 'GPT-6.3 Astra', 8, 40, { temperature: null }),
+  model('openai', 'gpt-6-luna', 'GPT-6 Luna', 0.1, 0.5, { temperature: null }),
+  model('gemini', 'gemini-4-carbon', 'Gemini 4 Carbon', 4, 20),
+  model('gemini', 'gemini-helium', 'Gemini Helium', 1.5, 7.5),
+];
+export const revision = (m: CloudModel) =>
+  [
+    `${providers[m.provider].name} API`,
+    m.id,
+    `${m.effort} reasoning effort`,
+    m.temperature === null ? 'provider default temperature' : `temperature ${m.temperature}`,
+  ].join(' · ');
