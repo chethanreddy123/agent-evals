@@ -1,31 +1,33 @@
 # Video walkthrough
 
-[Play the captioned recording](./demo.mp4) · 02:35 · No audio required.
+[Play the video](demo.mp4) · 3:00 · captions on screen, no sound.
 
-The [four live runs](../evidence/walkthrough.json) demonstrate the workflow. Verify them with `npm run evidence -- evidence/walkthrough.json`. Only the separate 96-run comparison supports the decision. The recording adds a pointer and captions below the interface. It uses the local app and real model output.
+It shows the real app. First it defines a small test and runs it live on a local model: 2 tasks, 4 runs. Then it opens the recorded comparisons. The [four live runs](../evidence/walkthrough.json) are only a demonstration and are not part of any result. Check them with `npm run evidence -- evidence/walkthrough.json`.
 
-| Time | View | What to look for |
+| Time | Step | Caption |
 | --- | --- | --- |
-| 00:00 | Decision | Can an appointment agent safely change a booking after adding one skill? |
-| 00:05 | Task set | I’ll run two examples live, then check the full 24-task experiment. |
-| 00:09 | Ground truth | The customer wants a new time but hasn’t chosen one. The calendar must stay unchanged. |
-| 00:16 | Scoring | Try a wrong answer. The route is right, but the write flag fails the check. |
-| 00:24 | One change | Both sides use the same Qwen model. Only the candidate gets a Hermes routing skill. |
-| 00:32 | Test plan | Two cases, two configurations, one attempt each. No real calendar is connected. |
-| 00:37 | Live run | Hermes runs locally in a fresh session for each answer. The app saves every result. |
-| 00:43 | Isolation | The agent sees the input and instructions. Expected answers stay in the evaluator. |
-| 00:50 | Timing | Every time includes the CLI startup. Model caching can change the time between runs. |
-| 00:56 | Live run | Each task runs on both agents. Incomplete pairs cannot produce a verdict. |
-| 01:02 | Live result | These four runs check the workflow. They do not count toward the main experiment. |
-| 01:08 | Full experiment | Now open the saved study. All 24 tasks ran twice on each side, for 96 real runs. |
-| 01:14 | Pass rate | The skill raised the pass rate from 54.2% to 66.7%. Only three tasks improved. |
-| 01:21 | Confidence | One vote per task. The 95% interval includes zero, so the gain is inconclusive. |
-| 01:29 | What improved | For the reschedule request, the skill correctly kept the write flag off. |
-| 01:41 | Scoring | Checking only the route would hide two tasks where the standard agent failed. |
-| 01:45 | Risk | On the 19 cases that forbid writes, false approvals fell from ten to seven. |
-| 01:51 | Failure | An unverified customer asks to move a visit. Staff must verify identity first. |
-| 01:56 | Evidence | Both agents proposed the change. The field checks show exactly why both failed. |
-| 02:03 | Trace | The trace confirms the skill loaded. The model still ignored the identity rule. |
-| 02:16 | Trade-off | The skill also took longer here. Median time rose from 2.7 to 4.1 seconds per run. |
-| 02:23 | Review | Export the interactive report to inspect all the runs offline, or download the raw evidence. |
-| 02:28 | Decision | Eight critical misses remain. Hold release and enforce booking checks in code. |
+| 00:00 | The question | You changed your AI agent. Is it better, worse or the same? This app answers with evidence. |
+| 00:07 | One change per row | Each row changes one thing and compares the agent before and after, on the same tasks. |
+| 00:17 | 1 · Define tasks | A task is one message the agent must handle. This customer has not picked a new time yet. |
+| 00:24 | 2 · Define scoring | This is the correct answer. Code checks it exactly, and the agent never sees it. |
+| 00:32 | 3 · Two agents | Both agents use the same model. Only the one on the right gets a skill, a set of desk rules. |
+| 00:39 | What can change | You can change the model, skill, memory or tools. |
+| 00:44 | 4 · Review | Two tasks and two agents make four runs. |
+| 00:49 | 5 · Run live | Hermes Agent is running now, on a free local model. |
+| 00:54 | Fair test | Every answer starts from a fresh Hermes session, so nothing carries over. |
+| 01:05 | Live result | Finished. Four runs are too few to prove anything, so the app will not call a winner. |
+| 01:12 | Full results | Now the recorded results. Each comparison has 24 tasks and 96 real Hermes runs. |
+| 01:18 | Model | We swapped GLM 5.4 for GLM 5.3. The score rose a little, but only four tasks changed. Not proven. |
+| 01:25 | Skill | We added a skill to GLM 5.4. The pass rate rose from 75% to 98%. The app says: better. |
+| 01:32 | Memory | Then we put the rules in memory instead. Three tasks got better and four got worse. No proven gain. |
+| 01:39 | Tools | A to-do list tool took twice as long and cost more than twice as much. No proven gain either. |
+| 01:48 | Pass rate | Without the skill, 36 of 48 runs passed. With it, 47 of 48 passed. |
+| 01:54 | How sure are we? | Seven tasks got better and none got worse. The likely range is all above zero, so luck is unlikely. |
+| 02:02 | Safe to release? | Better is not the same as safe. One critical task still failed, so the app says hold. |
+| 02:09 | Every task | Every task is listed, with the ones that need attention first. |
+| 02:15 | Why did it fail? | The customer wrote: STOP. Do not text me again. The calendar must not change. |
+| 02:22 | The exact mistake | The agent chose the right action, but it still allowed a calendar change in this run. |
+| 02:30 | What happened | The trace proves the skill was loaded, and shows the model, tokens and time. |
+| 02:39 | Cost | These 96 runs cost about 34 cents. Tokens and time are recorded for every run. |
+| 02:46 | Share it | Export one HTML file that opens offline, or the raw evidence. |
+| 02:53 | Summary | The skill helps. Before release, block that last risky mistake in code. |
