@@ -81,6 +81,13 @@ export class Settings {
     this.data = resolve(env.EVAL_DATA ?? '.local/data');
     this.hermes = commandPath(env.HERMES_BIN || 'hermes');
     this.backend = env.EVAL_BACKEND ? backendSchema.parse(JSON.parse(env.EVAL_BACKEND)) : null;
+    if (this.backend) {
+      const first = this.backend.models[0]!.id;
+      for (const side of ['baseline', 'candidate'] as const) {
+        if (!this.backend.models.some((model) => model.id === this.sample[side].model))
+          this.sample[side].model = first;
+      }
+    }
     this.runtime = {
       engine: env.EVAL_ENGINE || 'Hermes Agent CLI · one-shot',
       endpoint: this.backend?.name ?? 'No inference endpoint',
@@ -97,7 +104,12 @@ export class Settings {
       protocol: PROTOCOL,
       grader: CHECK_VERSION,
       temperature: 0,
-      maxTokens: 256,
+      maxTokens: z.coerce
+        .number()
+        .int()
+        .min(256)
+        .max(8192)
+        .parse(env.EVAL_MAX_TOKENS ?? 256),
       maxCalls: 3,
       timeoutMs: z.coerce
         .number()

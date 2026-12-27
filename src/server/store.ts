@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { Cell, Experiment, ListEntry } from '../shared/contract.js';
@@ -67,6 +67,22 @@ export class Store {
         if (!current) this.insert(data.run, null, data.sha256, true);
         else if (digest(this.read(data.run.id)) !== data.sha256)
           throw Error('Stored sample differs from the supplied recording.');
+      }
+      if (existsSync('evidence/glm')) {
+        for (const name of readdirSync('evidence/glm')
+          .filter((file) => file.endsWith('.json'))
+          .sort()) {
+          const data = JSON.parse(readFileSync(join('evidence/glm', name), 'utf8')) as {
+            sha256: string;
+            run: Experiment;
+          };
+          if (digest(data.run) !== data.sha256) throw Error('Unexpected GLM recording digest');
+          verifyRecording(data.run);
+          const current = this.db.prepare('SELECT id FROM experiments WHERE id=?').get(data.run.id);
+          if (!current) this.insert(data.run, null, data.sha256, true);
+          else if (digest(this.read(data.run.id)) !== data.sha256)
+            throw Error('Stored GLM recording differs.');
+        }
       }
     } catch (e) {
       this.close();

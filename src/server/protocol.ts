@@ -126,7 +126,9 @@ export function verifyRecording(run: Experiment) {
     run.runtime.protocol !== PROTOCOL ||
     run.runtime.grader !== CHECK_VERSION ||
     run.runtime.temperature !== 0 ||
-    run.runtime.maxTokens !== 256 ||
+    !Number.isInteger(run.runtime.maxTokens) ||
+    run.runtime.maxTokens < 256 ||
+    run.runtime.maxTokens > 8192 ||
     run.runtime.maxCalls !== 3 ||
     !run.endedAt ||
     !(Date.parse(run.endedAt) >= Date.parse(run.createdAt)) ||
