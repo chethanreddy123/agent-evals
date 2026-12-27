@@ -7,7 +7,8 @@ import { recordedEvidence } from '../src/server/store.js';
 import type { Experiment } from '../src/shared/contract.js';
 
 const asked = process.argv.slice(2);
-const runs = (asked.length ? asked : recordedEvidence()).map((path) => {
+// The live app lists the newest import first. Keep the offline report in the same order.
+const runs = (asked.length ? asked : recordedEvidence().reverse()).map((path) => {
   const { run, sha256 } = JSON.parse(readFileSync(path, 'utf8')) as {
     run: Experiment;
     sha256: string;
