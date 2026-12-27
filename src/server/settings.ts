@@ -144,12 +144,12 @@ export class Settings {
       const available = this.backend.models.filter((m) => ids.has(m.servedId)).map((m) => m.id);
       return status(
         available.length
-          ? 'Hermes and the local model endpoint are available.'
+          ? 'Hermes and the configured models are available.'
           : 'No configured models matched the model server.',
         available,
       );
     } catch {
-      return status('Cannot reach the local model server. Recorded results are still available.');
+      return status('Cannot reach the model server. Recorded results are still available.');
     }
   }
 }

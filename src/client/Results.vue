@@ -36,10 +36,10 @@ const emit = defineEmits<{
   execution: [];
 }>();
 const verdictTitle = {
-  better: 'Candidate leads',
-  worse: 'Baseline leads',
-  inconclusive: 'Inconclusive',
-  tie: 'Tied on this set',
+  better: 'Better',
+  worse: 'Worse',
+  inconclusive: 'Not proven',
+  tie: 'Same on this set',
   pending: 'Collecting results',
   incomplete: 'Incomplete evidence',
 };
@@ -209,10 +209,10 @@ function pendingLabel(r: Row, k: Side) {
       </div>
       <div
         class="effect-number"
-        :class="{ positive: (stats.delta ?? 0) > 0, negative: (stats.delta ?? 0) < 0 }"
+        :class="{ positive: stats.verdict === 'better', negative: stats.verdict === 'worse' }"
       >
-        {{ diff(stats.delta, false) }}<span v-if="stats.delta !== null"> pp</span>
-        <span v-if="stats.verdict === 'inconclusive'" class="uncertain">Inconclusive</span>
+        {{ diff(stats.delta, false) }}<span v-if="stats.delta !== null"> points</span>
+        <span v-if="stats.verdict === 'inconclusive'" class="uncertain">Not proven</span>
       </div>
       <div v-if="stats.interval" class="interval">
         <div

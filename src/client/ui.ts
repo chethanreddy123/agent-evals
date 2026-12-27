@@ -8,7 +8,7 @@ export const diff = (n: number | null, unit = true) =>
     ? '—'
     : (n > 0 ? '+' : n < 0 ? '−' : '') +
       (Math.abs(n) * 100).toFixed(1).replace(/\.0$/, '') +
-      (unit ? ' pp' : '');
+      (unit ? ' points' : '');
 export const time = (n: number | null) =>
   n === null
     ? '—'

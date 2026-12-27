@@ -517,19 +517,19 @@ watch(
               ? 'No new model calls'
               : 'Sequential · alternating order · at most ' +
                 total * health.runtime.maxCalls +
-                ' local calls'
+                ' model calls'
           }}</strong>
         </div>
       </article>
       <p v-if="noModel && !isReview" class="notice">
-        <Info />Live execution needs a configured local model. Save this definition and start the
-        server with npm run live, or rescore an existing experiment.
+        <Info />Live execution needs a configured model. Save this definition and start the server
+        with npm run live or npm run cloud, or rescore an existing experiment.
       </p>
       <p v-else class="notice">
         <FileText />{{
           isReview
             ? 'Scores will be saved separately with a link to the original experiment.'
-            : 'No customer data or calendar connection is needed. The service stores your inputs, settings and model outputs on this device.'
+            : 'No customer data or calendar connection is needed. Results are stored on this device. A hosted model receives the prompts.'
         }}
       </p>
     </div>

@@ -503,7 +503,7 @@ onBeforeUnmount(() => {
     </div>
     <p v-if="!library.health.ready" class="notice"><Info />{{ library.health.reason }}</p>
   </Sheet>
-  <Sheet v-if="modal === 'runtime' && library" center title="Local runtime" @close="modal = null">
+  <Sheet v-if="modal === 'runtime' && library" center title="Runtime" @close="modal = null">
     <div class="stack">
       <div class="notice"><Info />{{ library.health.reason }}</div>
       <section class="chunk">
@@ -512,13 +512,17 @@ onBeforeUnmount(() => {
         <pre v-if="library.health.ready">{{ library.health.enabledModels.join('\n') }}</pre>
         <template v-else
           ><p>
-            On Apple silicon with Git and uv, stop the review server and run the following command.
-            The first start downloads a 2.3 GB model. Other platforms can connect an existing model
-            server.
+            Stop this server, then start one of these. The first uses a free local model on Apple
+            silicon. The second uses hosted models with your own keys.
           </p>
-          <pre>npm run live</pre>
+          <pre>
+npm run live
+npm run cloud</pre>
         </template>
-        <p>Runs stay on this device. Use synthetic data and keep this service on loopback.</p>
+        <p>
+          Results are stored on this device. Hosted models receive the prompts you run, so use
+          synthetic data.
+        </p>
       </section>
     </div>
     <template #actions
