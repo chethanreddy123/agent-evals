@@ -81,14 +81,33 @@ export function configuredProviders(env: NodeJS.ProcessEnv, send: typeof fetch =
     (typeof providers)[Provider],
   ][]) {
     const value = env[key]?.trim();
+    // A malformed header value would be echoed in Node's error message.
+    if (value && !/^[\x21-\x7e]+$/.test(value)) throw Error(`${key} contains invalid characters.`);
     if (value) access.set(name, { url, prefix: '', token: async () => value });
   }
+  // Many shells already export Google credentials, so Vertex AI also needs an explicit project.
   const file = env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
-  if (file && !access.has('gemini')) {
-    const vertex = vertexAccess(file, env.VERTEX_AI_PROJECT_ID?.trim(), send);
-    access.set('gemini', { ...vertex, prefix: 'google/' });
+  const project = env.VERTEX_AI_PROJECT_ID?.trim();
+  if (file && project && !access.has('gemini')) {
+    try {
+      access.set('gemini', { ...vertexAccess(file, project, send), prefix: 'google/' });
+    } catch {
+      console.warn('Skipped Gemini: GOOGLE_APPLICATION_CREDENTIALS is not a service account file.');
+    }
   }
   return access;
+}
+
+function errorCode(text: string) {
+  try {
+    const body = JSON.parse(text) as unknown;
+    const { error } = (Array.isArray(body) ? body[0] : body) as {
+      error?: { code?: unknown; status?: unknown };
+    };
+    return String(error?.status ?? error?.code ?? 'unknown').replace(/[^\w.-]/g, '');
+  } catch {
+    return 'unknown';
+  }
 }
 
 export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
@@ -100,6 +119,9 @@ export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(JSON.stringify(value));
     };
+    // Only this app's own server may spend on these keys. Browsers always send an Origin.
+    if (req.headers.origin || req.headers.host !== `127.0.0.1:${req.socket.localPort}`)
+      return reply(403, {});
     if (req.method === 'GET' && req.url === '/v1/models')
       return reply(200, {
         object: 'list',
@@ -118,7 +140,12 @@ export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
       const model = enabled.find((m) => m.id === body.model);
       if (!model || !Array.isArray(body.messages) || body.stream !== false) return reply(400, {});
       const { url, prefix, token } = access.get(model.provider)!;
-      const deadline = AbortSignal.timeout(115000);
+      // Stop paying for an answer once the run was cancelled or timed out.
+      const closed = new AbortController();
+      res.once('close', () => {
+        if (!res.writableEnded) closed.abort();
+      });
+      const signal = AbortSignal.any([AbortSignal.timeout(115000), closed.signal]);
       for (let attempt = 1; ; attempt++) {
         const response = await send(url + '/chat/completions', {
           method: 'POST',
@@ -127,16 +154,16 @@ export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
             ...providerRequest(model, body),
             model: prefix + model.id,
           }),
-          signal: deadline,
+          signal,
           redirect: 'error',
         });
         if (response.ok) return reply(200, normalizeReply(model, (await response.json()) as Reply));
         // No answer was produced, so repeating a throttled request cannot pick a better one.
         const retry = response.status === 429 || response.status === 503;
-        const detail = (await response.text()).slice(0, 300);
-        console.error(`${model.id} HTTP ${response.status} attempt ${attempt} ${detail}`);
+        const code = errorCode(await response.text());
+        console.error(`${model.id} HTTP ${response.status} ${code}, attempt ${attempt}`);
         if (!retry || attempt === 4) return reply(response.status, { error: 'Provider error' });
-        await wait(2000 * 2 ** attempt, undefined, { signal: deadline });
+        await wait(2000 * 2 ** attempt, undefined, { signal });
       }
     } catch (e) {
       console.error('Adapter request failed:', e instanceof Error ? e.message : 'unknown');

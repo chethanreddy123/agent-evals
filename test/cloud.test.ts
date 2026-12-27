@@ -5,7 +5,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { cloudProxy, normalizeReply, providerRequest } from '../scripts/cloud-proxy.mjs';
+import {
+  cloudProxy,
+  configuredProviders,
+  normalizeReply,
+  providerRequest,
+} from '../scripts/cloud-proxy.mjs';
 import { cloudModels } from '../scripts/cloud-models.mjs';
 
 const find = (id: string) => cloudModels.find((m) => m.id === id)!;
@@ -97,27 +102,75 @@ test('a Vertex service account signs in once and calls the publisher model', asy
     file,
     JSON.stringify({
       type: 'service_account',
-      project_id: 'example',
       client_email: 'runner@example.test',
       private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
     }),
   );
   const calls: string[] = [];
-  const { post } = await start(t, { GOOGLE_APPLICATION_CREDENTIALS: file }, async (url, init) => {
-    calls.push(String(url));
-    if (String(url).includes('oauth2')) {
-      const jwt = (init?.body as URLSearchParams).get('assertion')!.split('.');
-      const valid = createVerify('RSA-SHA256').update(`${jwt[0]}.${jwt[1]}`);
-      assert.ok(valid.verify(publicKey, jwt[2]!, 'base64url'));
-      return Response.json({ access_token: 'short-lived', expires_in: 3600 });
-    }
-    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer short-lived');
-    const { model } = JSON.parse(String(init?.body)) as { model: string };
-    assert.equal(model, 'google/gemini-4-hydrogen');
-    return Response.json({ ...answer, model });
-  });
+  const { post } = await start(
+    t,
+    { GOOGLE_APPLICATION_CREDENTIALS: file, VERTEX_AI_PROJECT_ID: 'example' },
+    async (url, init) => {
+      calls.push(String(url));
+      if (String(url).includes('oauth2')) {
+        const jwt = (init?.body as URLSearchParams).get('assertion')!.split('.');
+        const valid = createVerify('RSA-SHA256').update(`${jwt[0]}.${jwt[1]}`);
+        assert.ok(valid.verify(publicKey, jwt[2]!, 'base64url'));
+        return Response.json({ access_token: 'short-lived', expires_in: 3600 });
+      }
+      assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer short-lived');
+      const { model } = JSON.parse(String(init?.body)) as { model: string };
+      assert.equal(model, 'google/gemini-4-hydrogen');
+      return Response.json({ ...answer, model });
+    },
+  );
   for (let i = 0; i < 2; i++)
     assert.equal((await post({ ...body, model: 'gemini-4-hydrogen' })).status, 200);
   assert.equal(calls.filter((url) => url.includes('oauth2')).length, 1);
   assert.match(calls.at(-1)!, /projects\/example\/locations\/global/);
+});
+
+test('unrelated Google credentials never enable or break another provider', () => {
+  const file = '/missing/account.json';
+  const names = (env: NodeJS.ProcessEnv) => [...configuredProviders(env).keys()];
+  const other = { OPENAI_API_KEY: 'test-key', GOOGLE_APPLICATION_CREDENTIALS: file };
+  assert.deepEqual(names(other), ['openai']);
+  assert.deepEqual(names({ ...other, VERTEX_AI_PROJECT_ID: 'example' }), ['openai']);
+  assert.throws(() => names({ OPENAI_API_KEY: 'bad\nkey' }), /OPENAI_API_KEY contains/);
+});
+
+test('a web page cannot use the adapter', async (t) => {
+  const { url } = await start(t, { ZHIPU_AI_API_KEY: 'test-key' }, () => assert.fail('No call'));
+  const response = await fetch(url + '/chat/completions', {
+    method: 'POST',
+    headers: { origin: 'https://example.test' },
+    body: JSON.stringify(body),
+  });
+  assert.equal(response.status, 403);
+});
+
+test('a cancelled run stops the provider request', async (t) => {
+  let aborted: () => void;
+  const stopped = new Promise<void>((resolve) => (aborted = resolve));
+  const cancel = new AbortController();
+  const { url } = await start(
+    t,
+    { ZHIPU_AI_API_KEY: 'test-key' },
+    (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init!.signal!.addEventListener('abort', () => {
+          aborted();
+          reject(new Error('stopped'));
+        });
+        cancel.abort();
+      }),
+  );
+  await assert.rejects(
+    fetch(url + '/chat/completions', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      signal: cancel.signal,
+    }),
+  );
+  await stopped;
 });

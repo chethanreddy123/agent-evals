@@ -3,11 +3,12 @@ import { computed } from 'vue';
 import { ArrowRight, Check, ChevronRight, CircleHelp, Equal, Shield, X } from '@lucide/vue';
 import type { ListEntry } from '../shared/contract.js';
 import { sides } from '../shared/contract.js';
-import { answers, diff, rate } from './ui.js';
+import { answers, busy, diff, rate } from './ui.js';
 const props = defineProps<{ entries: ListEntry[] }>();
 defineEmits<{ open: [id: string] }>();
 type Finished = ListEntry & { summary: NonNullable<ListEntry['summary']> };
 const finished = computed(() => props.entries.filter((e): e is Finished => e.summary !== null));
+const running = computed(() => props.entries.filter((e) => busy(e.status)));
 const position = { model: 0, skill: 1, memory: 2, tools: 3 };
 const order = (e: Finished) => position[e.summary.factors[0] ?? 'tools'];
 const groups = computed(() =>
@@ -35,6 +36,15 @@ const icons = { better: Check, worse: X, tie: Equal, inconclusive: CircleHelp };
       passed or failed.
     </p>
   </div>
+  <section v-if="running.length" class="overview-group" aria-live="polite">
+    <button v-for="e in running" :key="e.id" class="card running" @click="$emit('open', e.id)">
+      <span class="between"
+        ><b>{{ e.name }}</b
+        ><span class="muted">{{ e.finished }} of {{ e.total }} runs finished</span></span
+      >
+      <progress :aria-label="e.name + ' progress'" :value="e.finished" :max="e.total" />
+    </button>
+  </section>
   <section v-for="g in groups" :key="g.title" class="overview-group">
     <h2>
       {{ g.title }} <span class="count">{{ g.items.length }}</span>

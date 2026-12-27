@@ -275,7 +275,13 @@ test('the overview answers each comparison and leads to its runs', async ({ page
   await rows.filter({ hasText: target.spec.name }).click();
   await expect(page.locator('h1')).toHaveText(target.spec.name);
   await expect(page.locator('.tasks tbody tr')).toHaveCount(target.spec.tasks.length);
+  await expect(page.locator('h1')).toBeFocused();
   await button(page, 'All comparisons').click();
+  await expect(rows).toHaveCount(studies.length + 1);
+  // The browser's own Back and Forward buttons move between the two pages.
+  await page.goBack();
+  await expect(page.locator('h1')).toHaveText(target.spec.name);
+  await page.goBack();
   await expect(rows).toHaveCount(studies.length + 1);
 });
 
@@ -287,7 +293,7 @@ test('one offline report holds every comparison', async ({ page }, testInfo) => 
   await expect(page.locator('.comparison')).toHaveCount(studies.length + 1);
   await page.locator('.comparison').filter({ hasText: source.run.spec.name }).click();
   await expect(page.locator('.tasks tbody tr')).toHaveCount(24);
-  await button(page, 'All comparisons').click();
+  await page.goBack();
   await expect(page.locator('.comparison')).toHaveCount(studies.length + 1);
 });
 

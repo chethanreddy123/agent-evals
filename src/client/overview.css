@@ -137,6 +137,20 @@
   font-size: 13px;
   color: var(--ink-2);
 }
+.running {
+  display: grid;
+  gap: 11px;
+  width: 100%;
+  padding: 17px 22px;
+  justify-content: stretch;
+  text-align: left;
+}
+.running + .running {
+  margin-top: 10px;
+}
+main h1:focus {
+  outline: 0;
+}
 .back {
   margin-bottom: 14px;
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, shallowRef, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, shallowRef, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import {
   ArrowLeft,
   ArrowRight,
@@ -135,14 +135,36 @@ function selectExample(id: string) {
   const { ids, attempts } = record.value;
   record.value = { ids, attempts, id };
 }
-function display(current: Experiment, reset = false) {
+// Moving between the overview and an experiment is a real navigation: Back works,
+// and keyboard and screen reader users land on the new page's heading.
+function visit(id: string | null, mode: 'push' | 'replace' | 'none') {
+  if (mode !== 'none') {
+    // An offline file has no origin, so keep its address and store only the state.
+    const url = recordings ? undefined : id ? '#' + id : location.pathname;
+    if (mode === 'push') history.pushState({ id }, '', url);
+    else history.replaceState({ id }, '', url);
+  }
+  window.scrollTo({ top: 0 });
+  if (mode !== 'replace')
+    void nextTick(() => {
+      const heading = document.querySelector<HTMLElement>('main h1');
+      heading?.setAttribute('tabindex', '-1');
+      heading?.focus({ preventScroll: true });
+    });
+}
+function restore(event: PopStateEvent) {
+  const id = (event.state as { id?: string | null } | null)?.id ?? location.hash.slice(1);
+  if (id && entries.value.some((e) => e.id === id)) openEntry(id, 'none');
+  else if (hasOverview.value) overview('none');
+}
+function display(current: Experiment, move?: 'push' | 'replace' | 'none') {
   run.value = current;
   document.title = current.spec.name + ' · Agent Evals';
-  if (reset) {
+  if (move) {
     modal.value = null;
+    draft.value = null;
     tab.value = 'results';
-    if (!recordings) history.replaceState(null, '', '#' + current.id);
-    window.scrollTo({ top: 0 });
+    visit(current.id, move);
   }
   if (timer !== undefined) clearTimeout(timer);
   if (busy(current.status)) {
@@ -163,7 +185,7 @@ async function poll(id: string, v: number) {
     timer = window.setTimeout(() => void poll(id, v), 2800);
   }
 }
-function overview() {
+function overview(move: 'push' | 'replace' | 'none' = 'push') {
   revision++;
   window.clearTimeout(timer);
   run.value = undefined;
@@ -171,21 +193,33 @@ function overview() {
   modal.value = null;
   issue.value = '';
   document.title = 'Agent Evals';
-  history.replaceState(null, '', location.pathname);
-  window.scrollTo({ top: 0 });
-  if (!recordings) refresh().catch((e: unknown) => (issue.value = errorText(e)));
+  visit(null, move);
+  if (!recordings) void watchOverview(revision);
 }
-function openEntry(id: string) {
+// Keep the list current while anything is still running.
+async function watchOverview(v: number) {
+  try {
+    await refresh();
+    if (v !== revision) return;
+    issue.value = '';
+  } catch (e) {
+    if (v !== revision) return;
+    issue.value = errorText(e);
+  }
+  if (issue.value || entries.value.some((e) => busy(e.status)))
+    timer = window.setTimeout(() => void watchOverview(v), 3000);
+}
+function openEntry(id: string, move: 'push' | 'none' = 'push') {
   const saved = recordings?.find((r) => r.run.id === id);
-  if (saved) display(saved.run, true);
-  else void load(id);
+  if (saved) display(saved.run, move);
+  else void load(id, move);
 }
 async function refresh() {
   const x = await api.library();
   library.value = x;
   return x;
 }
-async function load(target?: string) {
+async function load(target?: string, move: 'push' | 'replace' | 'none' = 'replace') {
   const v = ++revision;
   try {
     issue.value = '';
@@ -197,8 +231,9 @@ async function load(target?: string) {
       (hasOverview.value ? undefined : lib.experiments[0]?.id);
     if (id) {
       const next = await api.run(id);
-      if (v === revision) display(next, true);
-    } else modal.value = null;
+      if (v === revision) display(next, move);
+    } else if (hasOverview.value) overview('replace');
+    else modal.value = null;
   } catch (e) {
     issue.value = errorText(e);
   } finally {
@@ -252,7 +287,7 @@ async function submit(data: RequestSpec) {
     const started = await api.create(data, idempotency.key);
     revision++;
     draft.value = null;
-    display(started, true);
+    display(started, 'push');
     try {
       await refresh();
     } catch (e) {
@@ -277,11 +312,13 @@ async function cancel() {
   }
 }
 onMounted(() => {
+  window.addEventListener('popstate', restore);
   if (!recordings) return void load();
   if (!hasOverview.value) display(recordings[0]!.run);
   loading.value = false;
 });
 onBeforeUnmount(() => {
+  window.removeEventListener('popstate', restore);
   revision++;
   window.clearTimeout(timer);
 });
@@ -290,7 +327,7 @@ onBeforeUnmount(() => {
 <template>
   <header class="top">
     <div class="wrap top-inner">
-      <button v-if="hasOverview" class="brand brand-button" @click="overview">
+      <button v-if="hasOverview && !draft" class="brand brand-button" @click="overview()">
         <img :src="mark" alt="" width="32" height="32" />Agent Evals
       </button>
       <div v-else class="brand"><img :src="mark" alt="" width="32" height="32" />Agent Evals</div>
@@ -329,7 +366,7 @@ onBeforeUnmount(() => {
       @start="submit"
     />
     <template v-else-if="run && stats">
-      <button v-if="hasOverview" class="text-button back" @click="overview">
+      <button v-if="hasOverview" class="text-button back" @click="overview()">
         <ArrowLeft />All comparisons
       </button>
       <div class="heading-row">
@@ -406,7 +443,7 @@ onBeforeUnmount(() => {
       </div>
       <div v-else-if="run.mode === 'rescore'" class="notice">
         <Info />Saved outputs were evaluated again. No new inference.
-        <button v-if="!offline" class="text-button" @click="load(run.sourceId!)">
+        <button v-if="!offline" class="text-button" @click="openEntry(run.sourceId!)">
           Original experiment <ArrowRight />
         </button>
       </div>
@@ -451,7 +488,7 @@ onBeforeUnmount(() => {
         v-for="e in library.experiments"
         :key="e.id"
         :aria-current="e.id === run?.id ? 'true' : undefined"
-        @click="load(e.id)"
+        @click="openEntry(e.id)"
       >
         <div>
           <b>{{ e.name }}</b>

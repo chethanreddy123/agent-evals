@@ -7,6 +7,8 @@ export default defineConfig({
   testDir: './test',
   testMatch: '**/*.spec.ts',
   workers: 1,
+  // Lets --shard split by test. Each shard starts its own server and data folder.
+  fullyParallel: true,
   reporter: 'list',
   timeout: 20000,
   use: {

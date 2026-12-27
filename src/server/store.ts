@@ -91,6 +91,8 @@ export class Store {
     if (!current) this.insert(data.run, null, data.sha256, true);
     else if (digest(this.read(data.run.id)) !== data.sha256)
       throw Error(`Stored sample differs from ${path}`);
+    // A study recorded on this machine becomes read-only evidence once it is published.
+    else this.db.prepare('UPDATE experiments SET sample=1 WHERE id=?').run(data.run.id);
   }
   close() {
     if (!this.closed) {

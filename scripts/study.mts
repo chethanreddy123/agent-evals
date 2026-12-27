@@ -1,5 +1,5 @@
 // Run the planned comparisons through the local API, one after another.
-// npm run study -- skill-gpt-6-luna memory-glm-5.4   or   npm run study -- --all
+// npm run study -- skill-on-gpt-6-luna memory-on-glm-5.4   or   npm run study -- --all
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -84,9 +84,9 @@ for (const slug of chosen) {
   // An unfinished study is kept for inspection outside the published evidence.
   const complete = run.status === 'complete';
   const target = complete ? file : join('.local/unfinished', `${slug}-${run.id}.json`);
+  if (complete) verifyRecording(run);
   mkdirSync(join(target, '..'), { recursive: true });
   writeFileSync(target, JSON.stringify({ sha256: digest(run), run }, null, 2) + '\n');
   if (!complete) throw Error(`${study.name} ended ${run.status}. Inspect ${target}.`);
-  verifyRecording(run);
   console.log('Verified', study.name, run.id);
 }

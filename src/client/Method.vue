@@ -38,8 +38,8 @@ defineEmits<{ close: [] }>();
       <section class="chunk">
         <h3>How large is the change?</h3>
         <p>
-          Change is measured in percentage points. On the chart, the small vertical line is
-          zero. The dot is the measured change.
+          Change is measured in percentage points. On the chart, the small vertical line is zero.
+          The dot is the measured change.
         </p>
         <p v-if="s.interval">
           The 95% interval is <strong>{{ diff(s.interval[0]) }} to {{ diff(s.interval[1]) }}</strong
