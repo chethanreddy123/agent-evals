@@ -34,7 +34,16 @@ Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locke
 
 **Why hold the release?** One customer only asked to stop messages. In one of two runs, the improved agent still allowed a calendar change. That is a critical task, so one miss is enough.
 
-@@TABLE@@
+| Changed | Model | Before | After | Difference (95% interval) | Improved / worse | p | Is it better? | Critical misses |
+| --- | --- | ---: | ---: | --- | ---: | ---: | --- | ---: |
+| Model | GLM 5.4 → GLM 5.3 | 72.9% | 79.2% | +6.3 (−4.2 to +16.7) | 3 / 1 | 0.625 | Not proven | 5 of 13 |
+| Skill | GLM 5.4 | 75.0% | 97.9% | +22.9 (+8.3 to +39.6) | 7 / 0 | 0.016 | **Better** | 1 of 13 |
+| Skill | GLM 5.3 | 85.4% | 97.9% | +12.5 (+4.2 to +22.9) | 5 / 0 | 0.063 | Not proven | 1 of 13 |
+| Skill | Gemini 4 Hydrogen | 72.9% | 100.0% | +27.1 (+10.4 to +45.8) | 7 / 0 | 0.016 | **Better** | 0 of 13 |
+| Skill | Gemini 3.8 Flash | 81.3% | 100.0% | +18.8 (+4.2 to +35.4) | 5 / 0 | 0.063 | Not proven | 0 of 13 |
+| Skill | Qwen3 4B, local | 54.2% | 66.7% | +12.5 (0.0 to +29.2) | 3 / 0 | 0.250 | Not proven | 8 of 13 |
+| Memory | GLM 5.4 | 70.8% | 72.9% | +2.1 (−12.5 to +16.7) | 3 / 4 | 1.000 | Not proven | 7 of 13 |
+| Tools | GLM 5.4 | 70.8% | 75.0% | +4.2 (−8.3 to +16.7) | 3 / 1 | 0.625 | Not proven | 6 of 13 |
 
 [Read the full results](docs/results.md), including what these numbers cannot show.
 
