@@ -196,3 +196,15 @@ test('a Gemini tool call keeps its signature between turns', async (t) => {
   await post({ ...first, messages: [...body.messages, assistant, result] });
   assert.deepEqual(sent[1]!.messages[1]!.tool_calls, [{ ...call, extra_content }]);
 });
+
+test('a reply cut off during reasoning keeps its finish reason', () => {
+  const model = cloudModels.find((m) => m.id === 'gemini-3.8-flash')!;
+  const reply = normalizeReply(model, {
+    model: 'google/gemini-3.8-flash',
+    choices: [{ finish_reason: 'length' }],
+    usage: { prompt_tokens: 100, completion_tokens: 0, total_tokens: 2148 },
+  });
+  assert.equal(reply.choices[0]!.finish_reason, 'length');
+  assert.equal(reply.choices[0]!.message.content, null);
+  assert.equal(reply.usage!.completion_tokens, 2048);
+});

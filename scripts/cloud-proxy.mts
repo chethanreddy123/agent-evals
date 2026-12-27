@@ -12,7 +12,7 @@ interface ToolCall {
 interface Reply {
   model?: string;
   choices?: {
-    message: { role: string; content?: string | null; tool_calls?: ToolCall[] };
+    message?: { role: string; content?: string | null; tool_calls?: ToolCall[] };
     finish_reason: string;
   }[];
   usage?: {
@@ -64,11 +64,12 @@ export function normalizeReply(model: CloudModel, data: Reply) {
   return {
     model: model.id,
     choices: data.choices.map(({ message, finish_reason }) => ({
-      // Gemini omits the content of a message that only calls a tool.
+      // Gemini omits the content of a message that only calls a tool, and the whole
+      // message when hidden reasoning used up the output limit.
       message: {
-        role: message.role,
-        content: message.content ?? null,
-        tool_calls: message.tool_calls,
+        role: message?.role ?? 'assistant',
+        content: message?.content ?? null,
+        tool_calls: message?.tool_calls,
       },
       finish_reason,
     })),
@@ -114,7 +115,7 @@ export function toolSignatures(limit = 200) {
   return {
     remember(data: Reply) {
       for (const choice of data.choices ?? [])
-        for (const call of choice.message.tool_calls ?? [])
+        for (const call of choice.message?.tool_calls ?? [])
           if (call.extra_content !== undefined) saved.set(call.id, call.extra_content);
       for (const id of saved.keys()) {
         if (saved.size <= limit) break;
