@@ -42,7 +42,7 @@ Use this to compare GLM, OpenAI or Gemini models on any macOS or Linux machine w
 npm run cloud
 ```
 
-The model menus list only providers that have a key. To rerun the recorded comparisons, use a second terminal. Give the results a new folder, because a finished recording is never overwritten.
+The model menus list only providers that have a key. Gemini accepts either an API key or a Vertex AI service account file with its project. To rerun the recorded comparisons, use a second terminal. Give the results a new folder, because a finished recording is never overwritten.
 
 ```sh
 STUDY_DIR=.local/rerun npm run study -- --pilot --all
@@ -106,7 +106,7 @@ The client prints the request key and experiment ID before polling. If the clien
 - **Review mode instead of live**. Click the runtime indicator. Check the model IDs and that the server responds on its local port. Port conflicts can be resolved by overriding the relevant port.
 - **A model times out**. Look at the run log. The server keeps completed work and withholds the decision. If the model is slow on your machine, increase the timeout before starting a new experiment. Keep both attempts when reporting results.
 - **Cannot start a second process**. Only one process may own a data directory. Stop that process first or choose a new `EVAL_DATA` directory. Never remove a live lock.
-- **A hosted model returns an error**. The terminal shows the provider's status and message. 401 means a bad key, 404 a model your account cannot use, and 429 a rate or spending limit.
+- **A hosted model returns an error**. The terminal shows the provider's status and error code, never its full message. 401 means a bad key, 404 a model your account cannot use, and 429 a rate or spending limit.
 - **Storage**. Stop the server before making a backup of the data directory. The model cache is separate. Raw inputs and responses stay in SQLite and in exported JSON. The supplied recording is read-only. Keep the server on a trusted device.
 
 ## Local API

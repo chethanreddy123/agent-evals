@@ -10,6 +10,16 @@
 - **Hosted models can change without notice.** The model name and date are recorded, but a provider can update what a name serves. Temperature 0 reduces variation and does not remove it.
 - **Latency is indicative.** It includes starting Hermes, network time and any retry after throttling.
 
+## About the recorded runs
+
+- **OpenAI models were not tested.** The adapter supports them and has unit tests, but no OpenAI comparison was run.
+- **Gemini ran through Google's Vertex AI.** Fees use the list prices on Google's AI Studio page.
+- **Gemini 3.8 Flash used a higher output limit** than the other models, 8,192 tokens instead of 2,048. The [plan](cloud-plan.md) explains why.
+- **Several comparisons ran at the same time on one laptop.** Compare times within a row, not between rows.
+- **Four of the GLM recordings do not state the reasoning effort.** It was low for all of them. Later recordings store it.
+- **The recordings were made while this app was still being developed.** The tasks, grading rules and Hermes version are the same in all of them.
+- **The GitHub Actions workflow has never run**, because the repository has no remote. The same commands pass locally.
+
 ## What the platform does not do
 
 - **No model-based or human grading.** Scoring supports JSON fields, exact text, and required or forbidden phrases.

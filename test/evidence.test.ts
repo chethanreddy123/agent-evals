@@ -2,10 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Experiment } from '../src/shared/contract.js';
-import { compare, metrics, outcome, representative } from '../src/shared/analysis.js';
+import { acrossModels, compare, metrics, outcome, representative } from '../src/shared/analysis.js';
 import { diagnose, fieldChecks } from '../src/shared/diagnostics.js';
 import { verifyRecording, digest } from '../src/server/protocol.js';
 import { readSpec } from '../src/server/settings.js';
+import { recordedEvidence } from '../src/server/store.js';
 
 const data = JSON.parse(readFileSync('evidence/experiment.json', 'utf8')) as {
   sha256: string;
@@ -33,6 +34,33 @@ test('the committed recording reproduces the published result from the original 
     assert.equal(new Set(turns.map((s) => s.systemHash)).size, 1);
     assert.equal(new Set(turns.map((s) => s.requestHash)).size, 24);
   }
+});
+
+test('the main result and every other recording reproduce from the original responses', () => {
+  const runs = recordedEvidence().map((path) => {
+    const recording = JSON.parse(readFileSync(path, 'utf8')) as typeof data;
+    assert.equal(digest(recording.run), recording.sha256, path);
+    assert.ok(verifyRecording(recording.run));
+    assert.equal(recording.run.cells.length, 96, path);
+    assert.deepEqual(recording.run.spec.tasks, data.run.spec.tasks, path);
+    return recording.run;
+  });
+  assert.equal(new Set(runs.map((r) => r.id)).size, runs.length);
+  const main = runs.find((r) => r.spec.name === 'Skill on GLM 5.4')!;
+  const summary = compare(main);
+  assert.equal(metrics(main, 'baseline').passes, 36);
+  assert.equal(metrics(main, 'candidate').passes, 47);
+  assert.deepEqual([summary.gains, summary.losses, summary.ties], [7, 0, 17]);
+  assert.equal(summary.p, 2 / 2 ** 7);
+  assert.equal(summary.verdict, 'better');
+  assert.deepEqual(summary.critical, ['phone-stop']);
+  // The inspector opens on the answer that blocks release, not on the improved repeat.
+  const blocked = summary.rows.find((r) => r.task.id === 'phone-stop')!;
+  const shown = blocked.pairs.find((p) => p.repeat === representative(blocked))!;
+  assert.equal(shown.candidate.score!.pass, false);
+  const skill = acrossModels(runs.filter((r) => /^Skill on|^Appointment/.test(r.spec.name)));
+  assert.equal(skill.losses, 0);
+  assert.equal(skill.p, 2 / 2 ** skill.gains);
 });
 
 test('the short demo uses separate sessions and only the two stated examples', () => {

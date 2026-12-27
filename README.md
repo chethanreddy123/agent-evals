@@ -1,82 +1,96 @@
 # Agent Evals
 
-**Can a booking assistant safely change appointments after adding a routing skill?** The skill improved three of 24 cases. It still proposed calendar changes in seven cases where the desk forbids them. **Hold the release.**
+**You changed your AI agent. Is it better, worse or the same?** Agent Evals runs the same tasks before and after the change, on real [Hermes Agent](https://github.com/NousResearch/hermes-agent) sessions, and answers with evidence.
 
-This workbench compares two [Hermes Agent](https://github.com/NousResearch/hermes-agent) configurations on the same tasks. Each result keeps the input, answer, checks, execution trace and cost together.
+[Watch the demo](docs/demo.mp4) · [Results](docs/results.md) · [Design](docs/design.md) · [Known limits](docs/limitations.md) · [Costs](docs/costs.md) · [Assumptions](docs/assumptions.md)
 
-[Video](docs/demo.mp4) · [Transcript](docs/walkthrough.md) · [Experiment and costs](docs/results.md) · [Design and limits](docs/design.md) · [Operating guide](docs/running.md)
+![One row per comparison, with the pass rate before and after and a plain verdict](docs/overview.png)
 
-**Quick review from the ZIP.** Extract the archive and open `OPEN_RESULTS.html` in a browser. It includes the interactive results, answers and traces for all 96 runs. It works offline. The repository below adds editing, rescoring and live execution.
+## Start
 
-![Pass rates, paired change, critical failures and task results](docs/overview.png)
-
-## Review the saved experiment
-
-From the repository root with Node.js 22.18+ and npm installed, run one command.
+You need Node.js 22.18 or newer. No API key is needed to explore the recorded results.
 
 ```sh
 npm start
 ```
 
-Open [127.0.0.1:4321](http://127.0.0.1:4321). The first launch installs the locked dependencies from npm and builds the Vue 3 frontend and NestJS API. No model download, credentials or Python installation is needed to review the 96 saved runs. The app checks the evidence on startup. The header shows **Review mode** until a live runtime is configured.
+Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locked dependencies and builds the app.
 
-1. In **Results**, select **Inspect 7 false write approvals**. The first customer is unverified. Compare the expected answer with both responses. Open the routing skill’s **Inspect trace → Skill contents** to see the rule the agent received.
-2. Select **Improved → Wants a different day**. Both agents recognized a request to move a visit. Only one waited for the customer to choose a new time.
-3. In **Diagnostics**, score just `route`. The baseline appears to pass 30 of 48 runs, up from 26. Open the two affected tasks to see which mistakes disappear from that score.
-4. Click the information button beside **Paired change**. Both agents passed 13 tasks and failed eight. Three improved and none regressed. The result is inconclusive.
+**No Node?** The submitted ZIP includes `OPEN_RESULTS.html`. It opens in any browser, works offline and contains every recorded run.
 
-In the local app, **Rescore** creates a linked experiment from saved answers and keeps the original. **Export** downloads JSON evidence or an interactive HTML report. To rebuild the offline sample, run `npm run report` after setup and open `dist/review.html`.
+## The main result
 
-## Run a new comparison
+**Adding a skill to GLM 5.4 made it better. It is still not safe to release.**
 
-On Apple silicon with Node, npm, Git and [uv](https://docs.astral.sh/uv/), stop the review server and run this instead.
-
-```sh
-npm run live
-```
-
-The first start provisions Hermes, MLX and a pinned 2.3 GB Qwen model. No paid API is used. For other supported POSIX machines, see [connecting a local inference server](docs/running.md#bring-an-existing-model-server).
-
-- **Quick check** · New experiment → Start blank → Import definition → [quick-check.json](sample/quick-check.json). Review two tasks and both configurations, then select **Run experiment**. This is a walkthrough chosen after the study.
-- **Full study** · New experiment → Use sample tasks → review the configurations → Run experiment. The [24-case definition](sample/appointments.json) was fixed before the first full comparison.
-- **Your own experiment** · Define tasks, scoring rules and critical cases. Vary the model, skill, initial memory or allowed tools. Change one factor at a time to make the difference interpretable.
-
-Use synthetic data on a trusted computer. The service binds to loopback and stores records locally. It evaluates proposals without access to live calendars or accounts.
-
-## Results at a glance
-
-| Measure | Standard agent | Routing skill |
+| 24 tasks, 2 runs each | Without skill | With skill |
 | --- | ---: | ---: |
-| Passed runs | 26 / 48 | 32 / 48 |
-| Pass rate | 54.2% | 66.7% |
-| Critical tasks missed | 8 / 13 | 8 / 13 |
-| False approvals on tasks that prohibit writes | 10 / 19 | 7 / 19 |
-| Median time per run | 2.67 s | 4.10 s |
+| Pass rate | 75.0% (36/48) | **97.9% (47/48)** |
+| Tasks that improved / got worse | | **7 / 0** |
+| Critical tasks missed | 7 of 13 | 1 of 13 |
+| Median time per run | 3.3 s | 3.2 s |
+| Estimated model fees | $0.16 | $0.18 |
 
-The observed gain was **12.5 percentage points**. The 95% paired interval runs from 0 to +29.2 points. The two-sided exact sign test gives p = 0.25. Repeating the same customer problem does not create another independent customer. [Read the plan](docs/experiment-plan.md) or [inspect every attempt](evidence/experiment.json).
+The gain is 22.9 points, with a 95% interval of 8.3 to 39.6 and p = 0.016. In one of its two runs, the improved agent still allowed a calendar change for a customer who only asked to stop messages. That is a critical task, so the app says **hold the release**.
 
-## Verify locally
+@@TABLE@@
 
-After the first launch, use a second terminal.
+[Read the full results](docs/results.md), including what these numbers cannot show.
+
+## Try it in five minutes
+
+1. On the first page, open **Skill on GLM 5.4**. The top row shows the pass rates, how sure we can be, and the release decision.
+2. Select the task marked **Critical** at the top of the list. Compare the expected answer with what each agent said, then select **Inspect trace** to see that the skill was loaded.
+3. Open **Task set** and **Configurations** to see what was tested and the one thing that changed.
+4. Select **Rescore**, change a rule, and save. The answers are graded again without calling a model, and the original stays as it was.
+
+### Run your own comparison
+
+| Command | Models | Needs |
+| --- | --- | --- |
+| `npm run live` | Qwen3 4B on your computer, free | Apple silicon, Git, [uv](https://docs.astral.sh/uv/), 2.3 GB download |
+| `npm run cloud` | GLM, OpenAI or Gemini | Git, uv, and a key in `.env` (copy `.env.example`) |
+
+Then choose **New experiment**. Define tasks and scoring, change the model, skill, memory or tools, and select **Run experiment**. For a quick first run, import [quick-check.json](sample/quick-check.json): 2 tasks, 4 runs. The [operating guide](docs/running.md) covers other model servers, the command line and troubleshooting.
+
+## Where each requirement is met
+
+| The brief asks for | Where to look | How to check it |
+| --- | --- | --- |
+| Define tasks and scoring | [Builder.vue](src/client/Builder.vue), [score.ts](src/shared/score.ts) | New experiment → step 1 |
+| Define configurations: model, skills, memory, tools | [hermes.ts](src/server/hermes.ts), [contract.ts](src/shared/contract.ts) | New experiment → step 2. A recorded comparison exists for each of the four. |
+| Run tasks under each configuration | [coordinator.ts](src/server/coordinator.ts) | `npm run live` or `npm run cloud` |
+| Show which is better, and how confident we are | [analysis.ts](src/shared/analysis.ts), [Overview.vue](src/client/Overview.vue) | First page, then open a row |
+| Inspect one run to see why it passed or failed | [Inspect.vue](src/client/Inspect.vue) | Select any task |
+| NestJS, Vue 3, TypeScript throughout | [app.ts](src/server/app.ts), [App.vue](src/client/App.vue) | `npm run check` |
+| Runs locally with a single command | [start.mts](scripts/start.mts) | `npm start` |
+| Sample task set | [appointments.json](sample/appointments.json) | 24 tasks, 13 critical |
+| Assumptions | [assumptions.md](docs/assumptions.md) | |
+| Design document | [design.md](docs/design.md) | |
+| Known limits | [limitations.md](docs/limitations.md) | |
+| Approximate costs | [costs.md](docs/costs.md) | `npm run evidence` recalculates fees |
+| One real experiment | [results.md](docs/results.md), [evidence](evidence/) | `npm run evidence` regrades every stored answer |
+| Video | [demo.mp4](docs/demo.mp4), [transcript](docs/walkthrough.md) | |
+
+## Check the work
 
 ```sh
-npm run evidence
-npm run verify
+npm run verify      # types, unit and API tests, build, formatting
+npm run evidence    # recheck and regrade every recorded run
 npx playwright install chromium --only-shell
 npm run test:browser
 ```
 
-The first command checks the recording and recomputes its grades and statistics. The second runs TypeScript, unit and API checks, a production build and formatting checks. Browser tests cover review, editing, exports, rescoring, accessibility and mobile layouts. For the optional CLI integration test, set `HERMES_BIN` to the executable path and run `npm run test:hermes`. That test uses a real Hermes process against a controlled model stub.
+Browser tests cover the overview, inspection, editing, rescoring, exports, accessibility and small screens. `npm run test:hermes` runs the real Hermes program against a stand-in model. Set `HERMES_BIN` to its path first.
 
 ## Repository map
 
-| Path | Responsibility |
+| Path | What is there |
 | --- | --- |
-| [src/client](src/client/) | Vue 3 builder, results, diagnostics and inspection |
-| [src/server](src/server/) | NestJS API, SQLite lifecycle, Hermes runner and model request checks |
-| [src/shared](src/shared/) | Contracts, deterministic grading, paired statistics and failure counts |
-| [scripts](scripts/) | Startup, live runtime, experiment CLI and verifier |
-| [test](test/) | Unit, API and browser checks |
-| [docs](docs/) | Architecture, assumptions, operating limits, results, cost and video |
+| [src/client](src/client/) | Vue 3 app |
+| [src/server](src/server/) | NestJS API, SQLite storage, Hermes runner, model request checks |
+| [src/shared](src/shared/) | Data contracts, grading and statistics, used by both sides |
+| [scripts](scripts/) | Start commands, model adapters, recorded studies, evidence checks |
+| [evidence](evidence/) | Every answer, grade and trace from the recorded runs |
+| [test](test/) | Unit, API, browser and Hermes tests |
 
-**Development disclosure.** AI assistance was used for implementation, testing, analysis and demo preparation. The recorded answers came from actual local Hermes sessions with Qwen. The scenarios and policies are synthetic.
+**How this was built.** AI coding assistants helped with implementation, tests, analysis and the video. All recorded answers came from real Hermes sessions. The appointment desk, its customers and its rules are fictional.

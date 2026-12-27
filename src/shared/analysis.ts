@@ -17,9 +17,12 @@ export function outcome(row: Row) {
   return row.baseline === 1 ? 'pass' : row.baseline === 0 ? 'fail' : 'mixed';
 }
 
-// Show the repeat that explains the direction first. A gain can include a
-// second repeat which both agents failed, and vice versa.
+// Open on the repeat that explains the result. A critical miss blocks release, so it
+// comes first. Otherwise show the direction: a gain can include a second repeat which
+// both agents failed, and vice versa.
 export function representative(row: Row) {
+  const blocking = row.task.critical && row.pairs.find((p) => p.candidate.score?.pass === false);
+  if (blocking) return blocking.repeat;
   const changed = row.pairs.find((p) => {
     const a = p.baseline.score?.pass;
     const b = p.candidate.score?.pass;
@@ -156,6 +159,28 @@ export function compare(run: Experiment) {
 }
 export type Comparison = ReturnType<typeof compare>;
 /** The headline of one finished comparison, shared by the API and the offline report. */
+// Exploratory. When one change was tested on several models, average its effect on
+// each task across them, then ask how often tasks moved up or down.
+export function acrossModels(runs: Experiment[]) {
+  const effects = new Map<string, number[]>();
+  for (const run of runs)
+    for (const { task, baseline, candidate } of compare(run).rows)
+      if (baseline !== null && candidate !== null)
+        effects.set(task.id, [...(effects.get(task.id) ?? []), candidate - baseline]);
+  const all = [...effects.values()];
+  const mean = all.map((d) => d.reduce((sum, n) => sum + n, 0) / d.length);
+  const gains = mean.filter((d) => d > 0).length;
+  const losses = mean.filter((d) => d < 0).length;
+  return {
+    models: runs.length,
+    tasks: all.length,
+    gains,
+    losses,
+    everWorse: all.filter((d) => d.some((n) => n < 0)).length,
+    p: exactSign(gains, losses),
+  };
+}
+
 export function summarize(run: Experiment): Summary | null {
   const { verdict, baseline, candidate, interval, p, critical } = compare(run);
   if (verdict === 'pending' || verdict === 'incomplete') return null;

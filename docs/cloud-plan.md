@@ -45,3 +45,7 @@ Added after the GLM runs had started and before any OpenAI or Gemini request. It
 The first full run of this comparison ended with 94 of 96 runs scored. Twice, on the baseline, Gemini returned no message. The adapter did not record the reason. The likely cause is hidden reasoning reaching the 2,048-token output limit: another run in the same comparison used 1,979 tokens. The app withheld the verdict, as designed.
 
 The whole comparison is rerun once with a limit of 8,192 tokens for both sides. Tasks, settings and scoring are unchanged. This was written before the rerun started. The first attempt is reported in the results.
+
+## Not run · OpenAI
+
+No working OpenAI key was available, so neither OpenAI comparison was run. No OpenAI result is claimed anywhere.

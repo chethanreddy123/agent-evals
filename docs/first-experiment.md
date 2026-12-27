@@ -6,7 +6,7 @@
 
 The standard agent received the desk instructions and customer record. The candidate also received the desk policy as a preloaded Hermes skill. Both used the same model, decoding settings and inputs. Neither had tools, seeded memory or calendar access.
 
-This tests the value of supplying the policy through a skill. Testing the identical policy as inline text would be a separate comparison. The [plan](experiment-plan.md) and [24 labeled tasks](../sample/appointments.json) were committed in `0fe1537` before inference. This report uses the first full experiment, including every miss. No model judged another model.
+This tests the value of supplying the policy through a skill. Testing the identical policy as inline text would be a separate comparison. The [plan](first-experiment-plan.md) and [24 labeled tasks](../sample/appointments.json) were committed in `0fe1537` before inference. This report uses the first full experiment, including every miss. No model judged another model.
 
 | Outcome | Standard agent | Routing skill |
 | --- | ---: | ---: |

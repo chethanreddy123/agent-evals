@@ -72,6 +72,8 @@ Before grading, the evaluator checks the CLI completion record, model, call coun
 
 The adapter removes reasoning text and counts reasoning tokens as output, because providers bill them that way. It accepts a dated snapshot of the requested model and rejects any other model. It retries only when a provider is throttling or unavailable, because no answer exists yet. A completed answer is never requested again.
 
+Gemini needs two more steps. It signs each tool call and expects the signature back on the next turn, so the adapter remembers it. It can also spend its whole output limit on hidden reasoning and return no message. That is recorded as a cut-off answer, which withholds the verdict.
+
 ## What counts as a pass
 
 [The grader](../src/shared/score.ts) returns the expected value, observed value and pass flag for each check. All checks must pass.
@@ -94,7 +96,7 @@ A direction is supported only if the 95% interval excludes zero and the sign tes
 
 ## Making the evidence inspectable
 
-The task map keeps definition order. A column compares the two agents on one task. The table orders by impact, with critical misses first. Equal averages are split into joint passes, joint failures and mixed ties. For a gain or regression, the inspector opens on an attempt that demonstrates the change. A diagnostic count opens the first matching failure for each distinct task, even if it occurred on a later attempt.
+The task map keeps definition order. A column compares the two agents on one task. The table orders by impact, with critical misses first. Equal averages are split into joint passes, joint failures and mixed ties. The inspector opens on the attempt that blocks release, if there is one. Otherwise it opens on an attempt that demonstrates the change. A diagnostic count opens the first matching failure for each distinct task, even if it occurred on a later attempt.
 
 The [field preview](../src/shared/diagnostics.ts) asks how many runs would pass if the scorer checked a single required JSON field. It includes only tasks that require that field. It counts every scored attempt in the bars and lists each affected task once. Missing fields and invalid JSON cannot pass. The preview leaves the original grades and confidence calculation intact.
 
@@ -104,7 +106,7 @@ The [offline export](../src/server/report.ts) combines one or more completed exp
 
 - A UUID request key plus the normalized request digest protects retries. The same key and body return the original experiment. Reusing it for a different body conflicts.
 - SQLite stores the header and per-run cells. Short transactions update the affected cell and overall state together. WAL permits consistent reads. No network call holds an open data transaction.
-- Every file in `evidence/` is checked and imported as read-only at startup. A changed or invalid recording stops the server instead of being shown.
+- `evidence/experiment.json` and every file in `evidence/studies/` are checked and imported as read-only at startup. A changed or invalid recording stops the server instead of being shown.
 - A separate SQLite lock limits each data directory to one coordinator. The server rejects a second simultaneous live experiment. A browser refresh resumes observation through the experiment ID.
 - Cancellation marks unfinished cells and stops the runner. Two consecutive runner errors stop the rest of the batch. On restart, an interrupted run is never silently retried. A late response cannot overwrite a terminal state.
 - Rescoring creates another ID that points to the original. Agent settings, prompts, task order and repeats must match. The server recomputes grades from saved answers, retaining original traces. This is a sensitivity check, never fresh evidence.
