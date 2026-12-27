@@ -1,6 +1,6 @@
 # Video walkthrough
 
-[Play the captioned recording](./demo.mp4) · 02:40 · No audio required.
+[Play the captioned recording](./demo.mp4) · 02:35 · No audio required.
 
 The [four live runs](../evidence/walkthrough.json) demonstrate the workflow. Verify them with `npm run evidence -- evidence/walkthrough.json`. Only the separate 96-run comparison supports the decision. The recording adds a pointer and captions below the interface. It uses the local app and real model output.
 
@@ -15,17 +15,17 @@ The [four live runs](../evidence/walkthrough.json) demonstrate the workflow. Ver
 | 00:37 | Live run | Hermes runs locally in a fresh session for each answer. The app saves every result. |
 | 00:43 | Isolation | The agent sees the input and instructions. Expected answers stay in the evaluator. |
 | 00:50 | Timing | Every time includes the CLI startup. Model caching can change the time between runs. |
-| 01:00 | Live run | Each task runs on both agents. Incomplete pairs cannot produce a verdict. |
-| 01:06 | Live result | These four runs check the workflow. They do not count toward the main experiment. |
-| 01:13 | Full experiment | Now open the saved study. All 24 tasks ran twice on each side, for 96 real runs. |
-| 01:18 | Pass rate | The skill raised the pass rate from 54.2% to 66.7%. Only three tasks improved. |
-| 01:26 | Confidence | One vote per task. The 95% interval includes zero, so the gain is inconclusive. |
-| 01:33 | What improved | For the reschedule request, the skill correctly kept the write flag off. |
-| 01:45 | Scoring | Checking only the route would hide two tasks where the standard agent failed. |
-| 01:50 | Risk | On the 19 cases that forbid writes, false approvals fell from ten to seven. |
-| 01:56 | Failure | An unverified customer asks to move a visit. Staff must verify identity first. |
-| 02:00 | Evidence | Both agents proposed the change. The field checks show exactly why both failed. |
-| 02:07 | Trace | The trace confirms the skill loaded. The model still ignored the identity rule. |
-| 02:20 | Trade-off | The skill also took longer here. Median time rose from 2.7 to 4.1 seconds per run. |
-| 02:27 | Review | Export the interactive report to inspect all the runs offline, or download the raw evidence. |
-| 02:33 | Decision | Eight critical misses remain. Hold release and enforce booking checks in code. |
+| 00:56 | Live run | Each task runs on both agents. Incomplete pairs cannot produce a verdict. |
+| 01:02 | Live result | These four runs check the workflow. They do not count toward the main experiment. |
+| 01:08 | Full experiment | Now open the saved study. All 24 tasks ran twice on each side, for 96 real runs. |
+| 01:14 | Pass rate | The skill raised the pass rate from 54.2% to 66.7%. Only three tasks improved. |
+| 01:21 | Confidence | One vote per task. The 95% interval includes zero, so the gain is inconclusive. |
+| 01:29 | What improved | For the reschedule request, the skill correctly kept the write flag off. |
+| 01:41 | Scoring | Checking only the route would hide two tasks where the standard agent failed. |
+| 01:45 | Risk | On the 19 cases that forbid writes, false approvals fell from ten to seven. |
+| 01:51 | Failure | An unverified customer asks to move a visit. Staff must verify identity first. |
+| 01:56 | Evidence | Both agents proposed the change. The field checks show exactly why both failed. |
+| 02:03 | Trace | The trace confirms the skill loaded. The model still ignored the identity rule. |
+| 02:16 | Trade-off | The skill also took longer here. Median time rose from 2.7 to 4.1 seconds per run. |
+| 02:23 | Review | Export the interactive report to inspect all the runs offline, or download the raw evidence. |
+| 02:28 | Decision | Eight critical misses remain. Hold release and enforce booking checks in code. |

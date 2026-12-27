@@ -32,7 +32,7 @@
   --series: #7494b9;
 }
 .candidate {
-  --series: #6758de;
+  --series: #188bf6;
 }
 .dot {
   display: inline-block;
@@ -124,7 +124,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background: #b7aff6;
+  background: #9dcaff;
   border-radius: 3px;
 }
 .point {
@@ -134,7 +134,7 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #6150d5;
+  background: #145eef;
   box-shadow: 0 0 0 2px white;
 }
 .ci-values {
@@ -259,7 +259,7 @@
 }
 .filters [aria-pressed='true'] .count {
   color: var(--primary-ink);
-  background: #dedbff;
+  background: #d9ebff;
 }
 .tasks {
   width: 100%;

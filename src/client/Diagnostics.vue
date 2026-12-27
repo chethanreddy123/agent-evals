@@ -238,10 +238,10 @@ const example = computed(
   margin-top: 2px;
 }
 .breakdown-row.direction {
-  background: #fbfbfe;
+  background: #f6faff;
 }
 .direction > div:first-child {
-  border-left: 2px solid #d9d5fa;
+  border-left: 2px solid #c5def6;
   padding-left: 12px;
 }
 .direction b {

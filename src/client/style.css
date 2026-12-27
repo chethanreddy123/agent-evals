@@ -7,22 +7,22 @@
 }
 :root {
   color-scheme: light;
-  --ink: #171b2c;
-  --ink-2: #384155;
-  --muted: #606b81;
+  --ink: #07223d;
+  --ink-2: #344054;
+  --muted: #53657a;
   --line: #dfe3eb;
   --hair: #eaedf2;
-  --page: #f7f8fb;
-  --soft: #f1f3f8;
-  --primary: #5044cf;
-  --primary-ink: #4536bf;
-  --tint: #eeedff;
+  --page: #f5f8fc;
+  --soft: #edf3f9;
+  --primary: #145eef;
+  --primary-ink: #1758c5;
+  --tint: #e8f3ff;
   --good: #087854;
   --bad: #bb3549;
   --caution: #a25a06;
   --mono: 'IBM Plex Mono', ui-monospace, monospace;
-  --small-shadow: 0 1px 2px rgb(22 31 51 / 0.04);
-  --focus: 2px solid #6254ed;
+  --small-shadow: 0 2px 5px rgb(7 34 61 / 0.06);
+  --focus: 2px solid #188bf6;
   font:
     14px/1.5 Geist,
     system-ui,
@@ -159,7 +159,7 @@ pre:empty::before {
   color: var(--muted);
 }
 ::selection {
-  background: #dedbff;
+  background: #d9ebff;
   color: var(--ink);
 }
 a {

@@ -101,3 +101,7 @@ The [offline export](../src/server/report.ts) combines one completed experiment 
 This is a single-operator, local evaluation service. It has no tenant identity, cloud queue or hardened sandbox. Use a trusted device, trusted model server and synthetic inputs. Responses, prompts, policies, task IDs and tool observations persist in local storage and exported JSON. The inspector shows request fingerprints instead of full system prompts. No private chain of thought is needed.
 
 For a team, first introduce tenant isolation, authorization and retention controls. Then use isolated workers with an egress policy, idempotent leases and per-run cost ceilings. Add a fixed holdout sampled by real traffic and risk level, adjudicate disputed labels and validate a prospective release in shadow mode. Track unsafe writes separately from average routing accuracy. A second experiment that tests the same policy supplied inline would isolate the effect of the skill delivery mechanism.
+
+## Visual design
+
+The interface uses navy text and blue accents inspired by the [HighLevel consulting page](https://www.gohighlevel.com/consulting). The workbench keeps its own identity and uses text and icons alongside status colors.
