@@ -4,7 +4,7 @@
 
 Use Node 22.18 or newer with npm. Run `npm start` from the repository root. The launcher installs from the lockfile on the first start, compiles both halves of the app and listens at [127.0.0.1:4321](http://127.0.0.1:4321). A clean install needs access to the npm registry. This process serves the UI and API together.
 
-The supplied recording is loaded on first use, checked on each startup and clearly labeled. In **Review mode**, you can inspect every saved run, export the evidence, change checks, rescore or save a new task definition. A new model run requires a live runtime. No background inference begins when you open the app.
+The supplied recordings are loaded on first use, checked on each startup and clearly labeled. The app opens on a list of all comparisons. In **Review mode**, you can inspect every saved run, export the evidence, change checks, rescore or save a new task definition. A new model run requires a live runtime. No background inference begins when you open the app.
 
 - To compare an existing workflow, choose **New experiment → Use this experiment**. Change one agent setting, review the number of calls and start the run.
 - To change scoring alone, choose **Rescore**. Try the rule on a pasted response first. The new result points back to its source. Export the changed definition and review it separately from the original experiment.
@@ -17,7 +17,7 @@ The supplied recording is loaded on first use, checked on each startup and clear
 
 Choose **Export → Interactive report** on a completed experiment. Open the saved HTML file in a modern browser with JavaScript enabled. Results, diagnostics and per-run traces work with the network disconnected. **Evidence JSON** exports the snapshot for inspection. Check the prompts, policy, memory, answers and traces for private information before sharing either format.
 
-Use `npm run report` to build the supplied recording as `dist/review.html`. To verify an original live recording saved from a report, run `npm run evidence -- /path/to/experiment.json`. The verifier checks the original run protocol. A rescored copy has separate provenance and is not a fresh recording.
+Use `npm run report` to build every recorded comparison into one file, `dist/review.html`. `npm run evidence` rechecks all recordings. Add a path to check just one, for example `npm run evidence -- /path/to/experiment.json`. The verifier checks the original run protocol. A rescored copy has separate provenance and is not a fresh recording.
 
 ## Live on Apple silicon
 
@@ -30,6 +30,27 @@ npm run live
 The first launch fetches a pinned [Hermes Agent checkout](https://github.com/NousResearch/hermes-agent/tree/6e07eb48387044dbcaf12490931c2b8ca7ec8653), creates isolated Python environments, installs [MLX LM](https://github.com/ml-explore/mlx-lm) 0.32.2 with MLX 0.33.0 and downloads [Qwen3-4B-Instruct-2507 at 4 bits](https://huggingface.co/mlx-community/Qwen3-4B-Instruct-2507-4bit/tree/50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b). Allow time for the 2.3 GB model, dependencies and the initial load. The runner verifies the model files against the manifest in [live.mts](../scripts/live.mts). It binds MLX to loopback, keeps the model server offline after provisioning and stops it when the launcher exits normally.
 
 The app and its tests are TypeScript. Python is the runtime of the external Hermes CLI and MLX server. Neither a hosted model subscription nor an API key is required. If your machine already has these exact files, point `EVAL_MODEL_DIR` at the snapshot folder. A different quantization requires a separate backend configuration.
+
+## Hosted models
+
+Use this to compare GLM, OpenAI or Gemini models on any macOS or Linux machine with Git and uv. It needs at least one provider key, and the provider charges you for the calls.
+
+1. Copy `.env.example` to `.env` and fill in the keys you have. Git ignores `.env`.
+2. Stop the review server, then run:
+
+```sh
+npm run cloud
+```
+
+The model menus list only providers that have a key. To rerun the recorded comparisons, use a second terminal. Give the results a new folder, because a finished recording is never overwritten.
+
+```sh
+STUDY_DIR=.local/rerun npm run study -- --pilot --all
+STUDY_DIR=.local/rerun npm run study -- skill-on-glm-5.4
+npm run study
+```
+
+The first line is a small check with 2 tasks per comparison. The second runs one full comparison of 96 agent runs. The last prints every available name. Prices and model settings live in [one table](../scripts/cloud-models.mts). Check them against the provider before a large run.
 
 ## Bring an existing model server
 
@@ -73,6 +94,7 @@ The client prints the request key and experiment ID before polling. If the clien
 | `EVAL_PORT` | 4321 | Workbench and experiment client |
 | `MLX_PORT` | 8347 | Managed MLX listener |
 | `EVAL_DATA` | `.local/data` | SQLite data and single-process lock |
+| `EVAL_MAX_TOKENS` | 256 local, 2048 hosted | Output limit per model call, from 256 to 8192 |
 | `EVAL_TIMEOUT_MS` | 120000 | Per-answer deadline from 1 second to 10 minutes |
 | `HERMES_BIN` | Managed CLI in live setup | Optional executable override |
 | `EVAL_ENGINE` | Set by managed installation | Provenance label if providing a CLI yourself |
@@ -84,6 +106,7 @@ The client prints the request key and experiment ID before polling. If the clien
 - **Review mode instead of live**. Click the runtime indicator. Check the model IDs and that the server responds on its local port. Port conflicts can be resolved by overriding the relevant port.
 - **A model times out**. Look at the run log. The server keeps completed work and withholds the decision. If the model is slow on your machine, increase the timeout before starting a new experiment. Keep both attempts when reporting results.
 - **Cannot start a second process**. Only one process may own a data directory. Stop that process first or choose a new `EVAL_DATA` directory. Never remove a live lock.
+- **A hosted model returns an error**. The terminal shows the provider's status and message. 401 means a bad key, 404 a model your account cannot use, and 429 a rate or spending limit.
 - **Storage**. Stop the server before making a backup of the data directory. The model cache is separate. Raw inputs and responses stay in SQLite and in exported JSON. The supplied recording is read-only. Keep the server on a trusted device.
 
 ## Local API
@@ -97,4 +120,4 @@ The client prints the request key and experiment ID before polling. If the clien
 | GET | `/api/experiments/:id/export` | Download the snapshot and its digest |
 | GET | `/api/experiments/:id/report` | Download a self-contained HTML report. Unfinished experiments return 409. |
 
-The API accepts at most 512 KiB of JSON per request. Each experiment has 1–50 distinct inputs, two configurations, 1–5 repeats and at most 200 runs. A run can make up to three model calls with a 256-token output budget per call. The local service has no authentication. Keep it off shared networks.
+The API accepts at most 512 KiB of JSON per request. Each experiment has 1–50 distinct inputs, two configurations, 1–5 repeats and at most 200 runs. A run can make up to three model calls, each with the configured output limit. The local service has no authentication. Keep it off shared networks.

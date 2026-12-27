@@ -1,4 +1,6 @@
-# Design decisions
+# Design
+
+**In one minute.** You define tasks with a known correct answer, and two agent configurations. The NestJS server runs both through real Hermes Agent processes, one fresh session per answer. Code grades each answer. The Vue app compares the two on the same tasks, says whether the change is better, worse, the same or not proven, and opens any run to show what went wrong.
 
 ## Start with a customer decision
 
@@ -19,8 +21,11 @@ flowchart TD
     C -->|Persist plan and transitions| D[(SQLite)]
     C -->|One prompt and configuration| E[Fresh Hermes process]
     E -->|Chat requests| F[Local model adapter]
-    F -->|Pinned model and call budget| G[Local inference]
+    F -->|Fixed model and call budget| G[Local MLX server]
+    F -->|Same request| P[Key adapter]
+    P -->|HTTPS| Q[Z.AI, OpenAI or Google]
     G --> F
+    P --> F
     F -->|Reply or allowed tool request| E
     E -->|Final answer and usage| H[Check against transport trace]
     H -->|Verified answer| I[Deterministic scorer]
@@ -40,6 +45,8 @@ flowchart TD
 | Start Hermes from an empty directory for every answer | Conversations, memories and task lists cannot intentionally carry over to the next case. | Includes process startup in latency. |
 | Inspect the model request at a local adapter | The selected skill must actually arrive in the system text. Capture the offered tools, model, usage and completion status. | Limited to the supported non-streaming chat protocol. |
 | Score typed outputs without a judge model | A reviewer can reproduce every failure and change a rule without calling the model. | A factually sound paraphrase may fail an exact check. |
+| Keep hosted keys in a separate loopback adapter | Hermes and saved evidence never see a key. All providers go through the same checks as the local model. | Each provider's request differences must be maintained in one table. |
+| Open on one row per comparison | The first question is "did this change help?". Details are one click away. | The overview hides per-task disagreement until a row is opened. |
 | Review changes at task level | One refusal with a dangerous write can be more important than several correct bookings. | Critical policy and labels require domain review. |
 
 ## What Hermes receives
@@ -59,6 +66,12 @@ The [adapter](../src/server/model-boundary.ts) uses a short-lived token on a loo
 
 Before grading, the evaluator checks the CLI completion record, model, call count and final answer against the observed response. When usage is available, the provider's input total must equal fresh input plus cache reads. [Hermes separates those buckets](https://github.com/NousResearch/hermes-agent/blob/6e07eb48387044dbcaf12490931c2b8ca7ec8653/agent/usage_pricing.py). Adding cached input to a provider's inclusive total a second time would overstate cost.
 
+### Hosted models
+
+`npm run cloud` starts an [adapter](../scripts/cloud-proxy.mts) inside the server process, on its own loopback port. It reads keys from the environment, removes them from `process.env`, and offers only models whose provider has a key. [One table](../scripts/cloud-models.mts) holds model names, prices, reasoning effort and the parameters each provider accepts.
+
+The adapter removes reasoning text and counts reasoning tokens as output, because providers bill them that way. It accepts a dated snapshot of the requested model and rejects any other model. It retries only when a provider is throttling or unavailable, because no answer exists yet. A completed answer is never requested again.
+
 ## What counts as a pass
 
 [The grader](../src/shared/score.ts) returns the expected value, observed value and pass flag for each check. All checks must pass.
@@ -77,7 +90,7 @@ For each task, take the mean binary pass score across repeats for each agent. Su
 
 The two-sided sign test asks how surprising the split between gains and losses would be if each changed task were equally likely to go either way. Among `n` changed tasks, double the lower binomial tail through the smaller count and cap at 1. Ties affect the mean but have no direction. For one binary outcome per task this is the [exact McNemar test](https://www.statsmodels.org/stable/generated/statsmodels.stats.contingency_tables.mcnemar.html). The test measures direction, the interval measures average magnitude. They can disagree.
 
-A direction is supported only if the 95% interval excludes zero and the sign test agrees at p < 0.05. The UI distinguishes a tie on every task from insufficient evidence, missing pairs and an offsetting mix of gains and losses. Any candidate miss on a critical case blocks release. A tie on this set cannot establish equivalence. Neither statistic is a probability of success in production.
+A direction is supported only if the 95% interval excludes zero and the sign test agrees at p < 0.05. The UI distinguishes a tie on every task from insufficient evidence, missing pairs and an offsetting mix of gains and losses. Any candidate miss on a critical case blocks release. The interface calls these results Better, Worse, Same and Not proven. A tie on this set cannot establish equivalence. Neither statistic is a probability of success in production.
 
 ## Making the evidence inspectable
 
@@ -85,12 +98,13 @@ The task map keeps definition order. A column compares the two agents on one tas
 
 The [field preview](../src/shared/diagnostics.ts) asks how many runs would pass if the scorer checked a single required JSON field. It includes only tasks that require that field. It counts every scored attempt in the bars and lists each affected task once. Missing fields and invalid JSON cannot pass. The preview leaves the original grades and confidence calculation intact.
 
-The [offline export](../src/server/report.ts) combines one completed experiment with the same built Vue application used by the server. The browser reads escaped JSON from a data block. A content security policy pins the application script and blocks network access. File holders can read the full inputs, answers, agent settings and traces. The report omits other experiments and offers no editing or execution. A recipient can export the JSON and run the verifier on an original recording.
+The [offline export](../src/server/report.ts) combines one or more completed experiments with the same built Vue application used by the server. The browser reads escaped JSON from a data block. A content security policy pins the application script and blocks network access. File holders can read the full inputs, answers, agent settings and traces. The file contains only the selected experiments and offers no editing or execution. A recipient can export the JSON and run the verifier on an original recording.
 
 ## Persistence and recovery
 
 - A UUID request key plus the normalized request digest protects retries. The same key and body return the original experiment. Reusing it for a different body conflicts.
 - SQLite stores the header and per-run cells. Short transactions update the affected cell and overall state together. WAL permits consistent reads. No network call holds an open data transaction.
+- Every file in `evidence/` is checked and imported as read-only at startup. A changed or invalid recording stops the server instead of being shown.
 - A separate SQLite lock limits each data directory to one coordinator. The server rejects a second simultaneous live experiment. A browser refresh resumes observation through the experiment ID.
 - Cancellation marks unfinished cells and stops the runner. Two consecutive runner errors stop the rest of the batch. On restart, an interrupted run is never silently retried. A late response cannot overwrite a terminal state.
 - Rescoring creates another ID that points to the original. Agent settings, prompts, task order and repeats must match. The server recomputes grades from saved answers, retaining original traces. This is a sensitivity check, never fresh evidence.
@@ -98,9 +112,7 @@ The [offline export](../src/server/report.ts) combines one completed experiment 
 
 ## What would change before production
 
-This is a single-operator, local evaluation service. It has no tenant identity, cloud queue or hardened sandbox. Use a trusted device, trusted model server and synthetic inputs. Responses, prompts, policies, task IDs and tool observations persist in local storage and exported JSON. The inspector shows request fingerprints instead of full system prompts. No private chain of thought is needed.
-
-For a team, first introduce tenant isolation, authorization and retention controls. Then use isolated workers with an egress policy, idempotent leases and per-run cost ceilings. Add a fixed holdout sampled by real traffic and risk level, adjudicate disputed labels and validate a prospective release in shadow mode. Track unsafe writes separately from average routing accuracy. A second experiment that tests the same policy supplied inline would isolate the effect of the skill delivery mechanism.
+This is a single-operator, local evaluation service. The [known limits](limitations.md) list what it does not do and the order in which a team version should add it: access control first, then isolated workers with spending caps, then a hidden test set drawn from real traffic. [Assumptions](assumptions.md) records the choices behind the current scope.
 
 ## Visual design
 
