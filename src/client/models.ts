@@ -17,3 +17,8 @@ export const known: Record<string, { name: string; maker: string; logo: string; 
     },
   };
 export const modelName = (id: string) => known[id]?.name ?? id;
+/** Known models keep the order above. Any other model comes last. */
+export const modelPlace = (id: string) => {
+  const place = Object.keys(known).indexOf(id);
+  return place < 0 ? Number.MAX_SAFE_INTEGER : place;
+};

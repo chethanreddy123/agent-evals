@@ -41,7 +41,7 @@ The last row. The customer only asked for messages to stop, the rule was loaded,
 
 ## All recorded comparisons
 
-| Changed | Model | Before | After | Difference (95% interval) | Improved / worse | p | Is it better? | Critical misses |
+| Changed | Model | Before | After | Difference (95% interval) | Improved / worse | p | Verdict | Critical misses |
 | --- | --- | ---: | ---: | --- | ---: | ---: | --- | ---: |
 | Model | GLM 5.4 → GLM 5.3 | 72.9% | 79.2% | +6.3 (−4.2 to +16.7) | 3 / 1 | 0.625 | Not proven | 5 of 13 |
 | Skill | GLM 5.4 | 75.0% | 97.9% | +22.9 (+8.3 to +39.6) | 7 / 0 | 0.016 | **Better** | 1 of 13 |

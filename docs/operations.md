@@ -54,9 +54,9 @@ Everyone who can sign in can see and start every experiment. There are no roles 
 | --- | --- | --- |
 | Someone starts a second experiment | It waits in line, up to ten | Nothing |
 | The server restarts or crashes | Keeps every graded answer. Starts nothing by itself, because runs cost money | Open the experiment and choose **Resume** |
-| The model fails twice in a row | Stops the experiment | Fix the cause, then **Resume** |
+| A run fails twice in a row | Stops the experiment | Fix the cause, then **Resume** |
 | The spending limit is near | Stops before the next run | Raise `EVAL_BUDGET_USD` and restart, then **Resume** |
-| The model cut off its answer | Records it and withholds the verdict | Edit a copy. Resume never replaces it, because that is how the model behaved |
+| An agent gives no usable answer | Records it, withholds the verdict and does not offer Resume | Edit a copy. Repeating it until it works would hide how the agent behaved |
 
 Resume runs only what is missing. It is refused if the model or settings changed, since half an experiment on other settings is not a fair test.
 
@@ -71,9 +71,11 @@ npm run gate -- --id <experiment>    # decide on a finished experiment
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | Clear. Every run finished, critical tasks exist and none was missed, and nothing got worse |
+| 0 | Clear. Every run finished, critical tasks exist and none was missed, and no more tasks got worse than better |
 | 1 | Hold. The output says why |
 | 2 | No answer. The experiment did not finish, or the app could not be reached |
+
+A rescored copy never clears a release, and neither does a new agent that needed more repeats after errors than the old one.
 
 Add `--require-better` to also hold a change that is not proven better.
 

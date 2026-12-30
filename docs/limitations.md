@@ -27,8 +27,9 @@
 - **One tool.** Only the Hermes task list can be enabled. The agent never touches a calendar, browser, shell or email.
 - **One experiment at a time**, up to 50 tasks, 5 repeats and 200 runs. Runs are sequential.
 - **No automatic retry of a failed run.** Two engine errors in a row stop the experiment, and any missing pair withholds the verdict. A person chooses **Resume**.
+- **The container was not run on the author's computer.** Its steps were tested one by one without Docker. The GitHub workflow is set up to build and start it.
 - **The queue does not survive a restart.** Waiting experiments are kept as stopped, and each needs **Resume**.
-- **The spending limit is an estimate.** It uses the prices in `scripts/cloud-models.mts` and measured tokens. The first run can pass a very small limit, and a call that failed without reporting tokens may still be billed. Set a limit with your provider too.
+- **The spending limit is an estimate.** It uses the prices in `scripts/cloud-models.mts` and measured tokens. The first run can pass a very small limit, and a failed call that reports no tokens is charged at a high guess. Set a limit with your provider too.
 - **Prompts are fingerprinted, not stored in full.** The trace shows the skill, memory, tools, tokens and tool calls. It stores a hash of the complete system prompt instead of its text.
 
 ## Security and privacy

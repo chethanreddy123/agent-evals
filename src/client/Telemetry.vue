@@ -4,7 +4,7 @@ import { ArrowRight, Calculator, ChevronRight, Info } from '@lucide/vue';
 import type { ListEntry, SideTelemetry, Telemetry } from '../shared/contract.js';
 import { MAX_CELLS, sides } from '../shared/contract.js';
 import { factorName, format, time } from './ui.js';
-import { modelName } from './models.js';
+import { modelName, modelPlace } from './models.js';
 
 const props = defineProps<{ entries: ListEntry[]; limit?: number | null }>();
 defineEmits<{ open: [id: string] }>();
@@ -34,20 +34,22 @@ const changed = (e: Measured) => {
   return percent === 0 ? 'same' : `${percent > 0 ? '+' : '−'}${Math.abs(percent)}%`;
 };
 
-// The estimate reuses the measured skill test of a model, half of its runs with the skill.
+// The estimate reuses the largest skill test of each model, half of its runs with the skill.
 const options = computed(() => {
-  const list = new Map<string, { perRun: number | null; ms: number }>();
+  const list = new Map<string, { runs: number; perRun: number | null; ms: number }>();
   for (const e of measured.value) {
     if (e.summary?.factors.join() !== 'skill') continue;
     const both = sides.map((s) => e.telemetry[s]);
     const runs = add(both, 'runs');
-    if (!list.has(both[0]!.model))
-      list.set(both[0]!.model, {
+    const { model } = both[0]!;
+    if (runs > (list.get(model)?.runs ?? 0))
+      list.set(model, {
+        runs,
         perRun: e.telemetry.fee === null ? null : e.telemetry.fee / runs,
         ms: add(both, 'elapsed') / runs,
       });
   }
-  return list;
+  return new Map([...list].sort(([a], [b]) => modelPlace(a) - modelPlace(b)));
 });
 const chosen = ref('');
 const model = computed({

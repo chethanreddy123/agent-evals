@@ -17,6 +17,7 @@
 </p>
 
 <p align="center">
+  <a href="https://agent-evals-rho.vercel.app"><b>See the results live</b></a> ·
   <a href="#quick-start"><b>Run it</b></a> ·
   <a href="#what-we-found">Results</a> ·
   <a href="#how-an-answer-is-graded">Grading</a> ·
@@ -46,8 +47,9 @@ What the brief asks for:
 What I added, because a higher score is not the same as safe to release:
 
 - [x] **A release decision.** One missed critical task holds the release, even when the score went up
-- [x] **"Would a code rule fix this?"** Previews one rule on the saved answers, without another model call
+- [x] **A code rule preview.** Tests one rule on the saved answers, without another model call
 - [x] **A retest set.** One click turns the failures into the next experiment
+- [x] **[Telemetry.](docs/images/telemetry.png)** Tokens, time and fees of every run, and an estimate before you spend
 - [x] **[A Models page.](docs/images/models.png)** All five models, each with and without the skill
 - [x] **Evidence you can recheck.** `npm run evidence` grades all 768 stored answers again
 
@@ -61,6 +63,9 @@ What a team needs to [run it every day](docs/operations.md):
 - [x] **A container, health check, activity log and live backups**
 
 ## Quick start
+
+**Just looking?** [agent-evals-rho.vercel.app](https://agent-evals-rho.vercel.app) shows every recorded result and trace. It is
+read-only, because a new test needs a server that stays on.
 
 You need Node.js 22.18 or newer. You do not need an API key.
 
@@ -106,7 +111,7 @@ missed the stop request in 21 of 32 runs. In the five skill tests, correct answe
 
 <br>
 
-| Changed | Model | Before | After | Difference (95% interval) | Improved / worse | p | Is it better? | Critical misses |
+| Changed | Model | Before | After | Difference (95% interval) | Improved / worse | p | Verdict | Critical misses |
 | --- | --- | ---: | ---: | --- | ---: | ---: | --- | ---: |
 | Model | GLM 5.4 → GLM 5.3 | 72.9% | 79.2% | +6.3 (−4.2 to +16.7) | 3 / 1 | 0.625 | Not proven | 5 of 13 |
 | Skill | GLM 5.4 | 75.0% | 97.9% | +22.9 (+8.3 to +39.6) | 7 / 0 | 0.016 | **Better** | 1 of 13 |
@@ -250,12 +255,13 @@ They concentrate on what would make a verdict wrong:
 | Assumptions | [assumptions.md](docs/assumptions.md) | |
 | Design document | [design.md](docs/design.md) | |
 | Known limits | [limitations.md](docs/limitations.md) | |
-| Approximate costs | [costs.md](docs/costs.md) | `npm run evidence` recalculates fees |
+| Approximate costs | [costs.md](docs/costs.md), [Telemetry.vue](src/client/Telemetry.vue) | **Telemetry** in the menu. `npm run evidence` recalculates fees |
+| Production-grade code | [operations.md](docs/operations.md), [api.test.ts](test/api.test.ts) | `npm run verify`, then `npm run test:browser` |
 | One real experiment | [results.md](docs/results.md), [evidence](evidence/) | `npm run evidence` regrades every stored answer |
 | Video | [demo.mp4](docs/demo.mp4), [transcript](docs/walkthrough.md) | |
 
 </details>
 
 **How this was built.** AI coding assistants helped with implementation, tests, analysis and the video. All recorded answers
-came from real Hermes sessions. The appointment desk, its customers and its rules are fictional. The video shows the submitted
-version. The home page, Models page, code rule, retest set and run path were added or refined afterwards.
+came from real Hermes sessions. The appointment desk, its customers and its rules are fictional. The Models and Telemetry pages,
+queue, resume, spending limit, release gate and team setup were added after the first submission. The video shows the current version.

@@ -2,6 +2,8 @@
 
 **One full comparison costs about $0.34 on GLM 5.4, and nothing in API fees on the local model.** A full comparison is 24 tasks × 2 configurations × 2 repeats = 96 agent runs, and takes 5 to 10 minutes.
 
+The app shows this under **Telemetry**: measured tokens, time and fees for every experiment, what a change does to the fee per 1,000 runs, and an estimate for your next test. Each run's fee is also in the [activity log](operations.md#watch-it).
+
 ## What was measured
 
 Token counts come from each provider's response and are stored with every run. Fees are those tokens multiplied by the list price. Run `npm run evidence` to recalculate them.
@@ -18,7 +20,7 @@ Token counts come from each provider's response and are stored with every run. F
 | Tools · GLM 5.4 | 371,203 | 14,355 | 8 min 25 s | $0.58 |
 | **All 8 comparisons, 768 runs** | | | | **$2.56** |
 
-List prices were checked on 27 December 2026. Gemini 3.8 Flash is at an introductory price until 31 December 2026 and doubles on 1 January 2027. These figures charge cached input at the full price, so they are slightly high. They are estimates, not invoices. Setup checks and one unfinished comparison are not in the table. The unfinished one used about $0.23.
+List prices were checked on 27 December 2026. Gemini 3.8 Flash is at an introductory price until 31 December 2026 and doubles on 1 January 2027. New experiments use the new price from that day. These figures charge cached input at the full price, so they are slightly high. They are estimates, not invoices. Setup checks and one unfinished comparison are not in the table. The unfinished one used about $0.23.
 
 ## Estimate your own
 

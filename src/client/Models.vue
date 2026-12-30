@@ -4,7 +4,7 @@ import { ArrowRight, ChevronRight, Cpu, Scale } from '@lucide/vue';
 import type { ListEntry, Summary } from '../shared/contract.js';
 import { sides } from '../shared/contract.js';
 import { answers, factorName, rate, time } from './ui.js';
-import { known } from './models.js';
+import { known, modelPlace } from './models.js';
 
 const props = defineProps<{ entries: ListEntry[] }>();
 defineEmits<{ open: [id: string] }>();
@@ -15,11 +15,9 @@ const recorded = computed(() =>
   props.entries.filter((e): e is Finished => e.sample && e.summary !== null),
 );
 const models = computed(() => {
-  const order = Object.keys(known);
-  const place = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
   const ids = new Set(recorded.value.flatMap((e) => sides.map((s) => e.summary[s].model)));
   return [...ids]
-    .sort((a, b) => place(a) - place(b))
+    .sort((a, b) => modelPlace(a) - modelPlace(b))
     .map((id) => {
       const used = recorded.value
         .filter((e) => sides.some((s) => e.summary[s].model === id))
