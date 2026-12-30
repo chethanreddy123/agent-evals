@@ -35,6 +35,7 @@ import type {
   Spec,
 } from '../shared/contract.js';
 import { compare, summarize } from '../shared/analysis.js';
+import { regressionSpec } from '../shared/guard.js';
 import { api, busy, dateText, deepCopy, diff, errorText, saveJson, statusLabel } from './ui.js';
 import Overview from './Overview.vue';
 import Results from './Results.vue';
@@ -248,10 +249,10 @@ async function dialog(d: 'history' | 'runtime') {
     issue.value = errorText(e);
   }
 }
-function edit(mode: 'new' | 'fork' | 'example' | 'rescore') {
+function edit(mode: 'new' | 'fork' | 'example' | 'rescore' | 'regression') {
   const lib = library.value!;
   const src = mode === 'example' || mode === 'new' || !run.value ? lib.sample : run.value.spec;
-  const spec = deepCopy(src);
+  const spec = deepCopy(mode === 'regression' ? regressionSpec(run.value!)! : src);
   if (mode === 'new') {
     const model = lib.health.enabledModels[0] ?? spec.baseline.model;
     spec.name = '';
@@ -457,6 +458,8 @@ onBeforeUnmount(() => {
         @method="modal = 'method'"
         @config="tab = 'config'"
         @execution="tab = 'execution'"
+        :editable="Boolean(library)"
+        @regression="edit('regression')"
       />
       <Diagnostics
         v-else-if="tab === 'diagnostics'"

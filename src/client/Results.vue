@@ -27,13 +27,15 @@ import { metrics, outcome } from '../shared/analysis.js';
 import { diagnose } from '../shared/diagnostics.js';
 import { busy, rate, diff, oneLine, probability, outcomeName } from './ui.js';
 import TaskMap from './TaskMap.vue';
-const props = defineProps<{ run: Experiment; stats: Comparison }>();
+import NextStep from './NextStep.vue';
+const props = defineProps<{ run: Experiment; stats: Comparison; editable: boolean }>();
 const emit = defineEmits<{
   inspect: [ids: string[], id: string];
   examples: [cells: Cell[]];
   method: [];
   config: [];
   execution: [];
+  regression: [];
 }>();
 const verdictTitle = {
   better: 'Better',
@@ -294,6 +296,7 @@ function pendingLabel(r: Row, k: Side) {
       @inspect="(ids, id) => emit('inspect', ids, id)"
     />
   </div>
+  <NextStep :run="run" :editable="editable" @regression="emit('regression')" />
   <section ref="listEl" class="results-pane">
     <div class="list-heading">
       <h2>

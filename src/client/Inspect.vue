@@ -17,6 +17,7 @@ import { representative, type Row } from '../shared/analysis.js';
 import { ruleLabel, expected, time, format } from './ui.js';
 import { uniqueJson } from '../shared/json.js';
 import Sheet from './Sheet.vue';
+import TracePath from './TracePath.vue';
 
 const props = defineProps<{
   run: Experiment;
@@ -195,6 +196,7 @@ function displayAnswer(value: string) {
       </div>
       <section v-if="cell?.trace && trace" class="chunk trace" ref="tracePanel">
         <h3>Run trace · {{ run.spec[trace].name }}</h3>
+        <TracePath :cell="cell" />
         <div class="trace-meta">
           <span>Session</span><code>{{ cell.trace.session }}</code> <span>Model</span
           ><code>{{ cell.trace.model }}</code> <span>Started</span><code>{{ cell.startedAt }}</code>

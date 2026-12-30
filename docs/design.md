@@ -95,6 +95,16 @@ The two-sided sign test asks how surprising the split between gains and losses w
 
 A direction is supported only if the 95% interval excludes zero and the sign test agrees at p < 0.05. The UI distinguishes a tie on every task from insufficient evidence, missing pairs and an offsetting mix of gains and losses. Any candidate miss on a critical case blocks release. The interface calls these results Better, Worse, Same and Not proven. A tie on this set cannot establish equivalence. Neither statistic is a probability of success in production.
 
+## From a held release to the next test
+
+*Added after the original submission.* When a critical miss holds a release, the results page previews [one rule in code](../src/shared/guard.ts): refuse a calendar change when the agent's own route is stop messages, staff or information. The rule reads only the agent's answer, never the expected one. It regrades a copy, so the recorded scores and the release decision do not change.
+
+On GLM 5.4 with the skill, the rule clears the last critical miss. On the local Qwen model it changes nothing, because that model picks the wrong route and the rule trusts the route. The rule was written after seeing these results, so this is a hypothesis to test on new tasks and not evidence that it works.
+
+**The run path** at the top of each trace shows the session, model calls, tool calls and code check in order. It uses only what the adapter recorded.
+
+**Build regression set** opens a new experiment with every task that either agent missed and up to five repeats. These tasks were chosen because they failed, so use the set to catch repeat mistakes, not to estimate a pass rate.
+
 ## Making the evidence inspectable
 
 The task map keeps definition order. A column compares the two agents on one task. The table orders by impact, with critical misses first. Equal averages are split into joint passes, joint failures and mixed ties. The inspector opens on the attempt that blocks release, if there is one. Otherwise it opens on an attempt that demonstrates the change. A diagnostic count opens the first matching failure for each distinct task, even if it occurred on a later attempt.

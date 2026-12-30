@@ -258,6 +258,43 @@ const studies = existsSync('evidence/studies')
       .map((name) => JSON.parse(readFileSync('evidence/studies/' + name, 'utf8')) as typeof source)
   : [];
 
+test('preview a write guard and turn the misses into a regression set', async ({ page }) => {
+  const study = studies.find((s) => s.run.spec.name === 'Skill on GLM 5.4');
+  test.skip(!study, 'Main comparison not recorded');
+  await page.goto('/#' + study!.run.id);
+  const next = page.getByRole('region', { name: 'Next step' });
+  await expect(next).toContainText('Clears every recorded critical miss');
+  // A preview must not soften the recorded decision.
+  await expect(page.locator('.decision')).toContainText('Hold release');
+  await noMajorAccessibilityIssues(page);
+  await button(page, /Build regression set · 7 tasks/).click();
+  await expect(page.getByLabel('Experiment name')).toHaveValue(/Regression set$/);
+  await expect(page.locator('.task-nav button')).toHaveCount(7);
+});
+
+test('a trace shows the path of a run, including its tool call', async ({ page }) => {
+  const study = studies.find((s) => s.run.spec.name === 'Tools on GLM 5.4');
+  test.skip(!study, 'Tools comparison not recorded');
+  await page.goto('/#' + study!.run.id);
+  await button(page, /^Inspect task 1,/).click();
+  await button(page, 'Inspect trace').last().click();
+  const steps = page.getByRole('list', { name: 'Path of this run' }).getByRole('listitem');
+  await expect(steps).toHaveText([
+    /Fresh session/,
+    /Model call 1/,
+    /todo_list/,
+    /Model call 2/,
+    /Code check/,
+  ]);
+  await expect(page.locator('.time-split')).toContainText('Waiting for the model');
+  await noMajorAccessibilityIssues(page);
+});
+
+test('the guard preview admits when it does not help', async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole('region', { name: 'Next step' })).toContainText('Still hold.');
+});
+
 test('the overview answers each comparison and leads to its runs', async ({ page }) => {
   test.skip(!studies.length, 'Only one recorded comparison');
   await page.goto('/');
