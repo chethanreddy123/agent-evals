@@ -188,12 +188,15 @@ export function summarize(run: Experiment): Summary | null {
     const { name, model } = run.spec[key];
     return { name, model, rate };
   };
-  const before = metrics(run, 'baseline').median;
-  const after = metrics(run, 'candidate').median;
+  const usage = { baseline: metrics(run, 'baseline'), candidate: metrics(run, 'candidate') };
+  const before = usage.baseline.median;
+  const after = usage.candidate.median;
+  const fees = [usage.baseline.estimated, usage.candidate.estimated];
   return {
     gains,
     losses,
     time: before === null || after === null ? null : { baseline: before, candidate: after },
+    fee: fees[0] === null || fees[1] === null ? null : fees[0]! + fees[1]!,
     factors: changedFactors(run.spec.baseline, run.spec.candidate),
     baseline: side('baseline', baseline!),
     candidate: side('candidate', candidate!),

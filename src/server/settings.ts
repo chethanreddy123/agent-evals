@@ -128,7 +128,7 @@ export class Settings {
     });
     if (!this.backend)
       return status(
-        'Review the recorded experiment or rescore its answers. Start live mode to run new prompts.',
+        'You are viewing recorded results. You can inspect, rescore and export them. No model is connected.',
       );
     if (!this.hermes) return status('The Hermes CLI is unavailable. Check HERMES_BIN and restart.');
     try {

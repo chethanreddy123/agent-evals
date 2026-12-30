@@ -417,6 +417,7 @@
   font-weight: 500;
 }
 .outcome {
+  vertical-align: middle;
   font-size: 13px;
   gap: 5px;
   color: var(--muted);

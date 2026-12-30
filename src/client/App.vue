@@ -20,6 +20,7 @@ import {
   Check,
   RotateCw,
   Copy,
+  Cpu,
   RefreshCw,
   FileText,
   Layers,
@@ -38,6 +39,7 @@ import { compare, summarize } from '../shared/analysis.js';
 import { regressionSpec } from '../shared/guard.js';
 import { api, busy, dateText, deepCopy, diff, errorText, saveJson, statusLabel } from './ui.js';
 import Overview from './Overview.vue';
+import Models from './Models.vue';
 import Results from './Results.vue';
 import Diagnostics from './Diagnostics.vue';
 import RunDetails from './RunDetails.vue';
@@ -81,6 +83,8 @@ const tabs = [
   { id: 'config', title: 'Configurations', icon: SlidersHorizontal },
   { id: 'execution', title: 'Execution', icon: Activity },
 ] as const;
+/** The two pages that are not about one experiment. */
+const page = ref<'home' | 'models'>('home');
 type Dialog = 'history' | 'method' | 'new' | 'stop' | 'runtime' | 'inspect' | 'export' | null;
 const library = shallowRef<Library>(),
   run = shallowRef<Experiment>(),
@@ -173,7 +177,7 @@ function restore(event: PopStateEvent) {
   const id = (event.state as { id?: string | null } | null)?.id ?? location.hash.slice(1);
   if (id && id === run.value?.id && !draft.value) modal.value = null;
   else if (id && entries.value.some((e) => e.id === id)) openEntry(id, 'none');
-  else if (hasOverview.value) overview('none');
+  else if (hasOverview.value) overview('none', id === 'models' ? 'models' : 'home');
 }
 function display(current: Experiment, move?: 'push' | 'replace' | 'none') {
   run.value = current;
@@ -203,15 +207,16 @@ async function poll(id: string, v: number) {
     timer = window.setTimeout(() => void poll(id, v), 2800);
   }
 }
-function overview(move: 'push' | 'replace' | 'none' = 'push') {
+function overview(move: 'push' | 'replace' | 'none' = 'push', to: 'home' | 'models' = 'home') {
+  page.value = to;
   revision++;
   window.clearTimeout(timer);
   run.value = undefined;
   draft.value = null;
   modal.value = null;
   issue.value = '';
-  document.title = 'Agent Evals';
-  visit(null, move);
+  document.title = to === 'models' ? 'Models · Agent Evals' : 'Agent Evals';
+  visit(to === 'models' ? 'models' : null, move);
   if (!recordings) void watchOverview(revision);
 }
 // Keep the list current while anything is still running.
@@ -250,7 +255,8 @@ async function load(target?: string, move: 'push' | 'replace' | 'none' = 'replac
     if (id) {
       const next = await api.run(id);
       if (v === revision) display(next, move);
-    } else if (hasOverview.value) overview('replace');
+    } else if (hasOverview.value)
+      overview('replace', location.hash === '#models' ? 'models' : 'home');
     else modal.value = null;
   } catch (e) {
     issue.value = errorText(e);
@@ -356,6 +362,14 @@ onBeforeUnmount(() => {
           <History />Experiments <ChevronDown />
         </button>
       </template>
+      <button
+        v-if="!draft && hasOverview"
+        class="experiments models-link"
+        :aria-current="!run && page === 'models' ? 'page' : undefined"
+        @click="overview('push', 'models')"
+      >
+        <Cpu />Models
+      </button>
       <button v-if="library" class="runtime-btn" @click="dialog('runtime')">
         <span class="led" :class="{ on: library.health.ready }" />{{
           library.health.ready ? 'Hermes ready' : 'Review mode'
@@ -487,6 +501,7 @@ onBeforeUnmount(() => {
       />
       <RunDetails v-else :view="tab" :run="run" @inspect="inspect" />
     </template>
+    <Models v-else-if="hasOverview && page === 'models'" :entries="entries" @open="openEntry" />
     <Overview v-else-if="hasOverview" :entries="entries" @open="openEntry" />
     <section v-else-if="library" class="card empty first">
       <Layers />
@@ -565,8 +580,8 @@ onBeforeUnmount(() => {
     <div class="stack">
       <div class="notice"><Info />{{ library.health.reason }}</div>
       <section class="chunk">
-        <h3>{{ library.health.runtime.engine }}</h3>
-        <p>{{ library.health.runtime.endpoint }}</p>
+        <h3>{{ library.health.ready ? library.health.runtime.engine : 'Run new experiments' }}</h3>
+        <p v-if="library.health.ready">{{ library.health.runtime.endpoint }}</p>
         <pre v-if="library.health.ready">{{ library.health.enabledModels.join('\n') }}</pre>
         <template v-else
           ><p>

@@ -446,3 +446,42 @@ for (const width of [360, 768, 1360]) {
     }
   });
 }
+
+test('the Models page shows each model with its logo, results and experiments', async ({
+  page,
+}) => {
+  await page.goto('/');
+  test.skip((await page.locator('.comparison').count()) < 8, 'Needs every recorded comparison');
+  await button(page, 'Models').click();
+  await expect(page.locator('h1')).toHaveText('Models we tested');
+  await expect(page).toHaveURL(/#models$/);
+  const cards = page.locator('article.model');
+  await expect(cards).toHaveCount(5);
+  // Every logo is bundled, so it also works in the offline report.
+  const loaded = await cards
+    .locator('.logo img')
+    .evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth > 0));
+  expect(loaded).toEqual([true, true, true, true, true]);
+  const runs = (await cards.locator('footer .muted').allTextContents()).map(parseFloat);
+  expect(runs.reduce((a, b) => a + b, 0)).toBe(768);
+  const glm = cards.filter({ hasText: 'GLM 5.4' });
+  await expect(glm).toContainText('97.9%');
+  await expect(glm).toContainText('$0.34');
+  await noMajorAccessibilityIssues(page);
+  await page.reload();
+  await expect(page.locator('h1')).toHaveText('Models we tested');
+  await button(page, /Skill on GLM 5\.4$/).click();
+  await expect(page.locator('h1')).toHaveText('Skill on GLM 5.4');
+  await page.goBack();
+  await expect(page.locator('h1')).toHaveText('Models we tested');
+  await page.goBack();
+  await expect(page.locator('h1')).toHaveText('Did the change make the agent better?');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(page, 'Models').click();
+  await expect(cards.first()).toBeVisible();
+  const overflow = () =>
+    page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+  expect(await overflow()).toBe(0);
+});

@@ -415,6 +415,13 @@ main.wrap {
 .experiments svg:last-child {
   width: 14px;
 }
+.experiments.models-link svg {
+  width: 16px;
+}
+.experiments[aria-current] {
+  color: var(--primary-ink);
+  background: var(--tint);
+}
 .experiments:hover,
 .runtime-btn:hover {
   background-color: var(--page);

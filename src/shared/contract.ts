@@ -233,6 +233,8 @@ export interface Summary {
   losses: number;
   /** Median milliseconds per run. */
   time: { baseline: number; candidate: number } | null;
+  /** Estimated model fees for both agents, in USD. */
+  fee: number | null;
   /** Critical tasks that failed at least once, before and after the change. */
   criticalBefore: number;
   critical: number;

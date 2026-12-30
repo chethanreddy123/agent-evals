@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ArrowUpRight, Check, Minus, Shield, Download, ChevronDown } from '@lucide/vue';
+import { ArrowUpRight, Check, Minus, Shield, Download, ChevronDown, X } from '@lucide/vue';
 import { type Experiment, sides, changedFactors } from '../shared/contract.js';
 import { metrics } from '../shared/analysis.js';
 import { time, price, format, expected, oneLine, ruleLabel, saveJson, dateText } from './ui.js';
@@ -13,6 +13,10 @@ const arm = computed(() => sides.map((side) => ({ side, ...metrics(props.run, si
 const wall = computed(() =>
   props.run.endedAt ? Date.parse(props.run.endedAt) - Date.parse(props.run.createdAt) : null,
 );
+// A provider can offer more models than this experiment used.
+const usedModels = computed(() =>
+  props.run.runtime.models.filter((m) => sides.some((s) => props.run.spec[s].model === m.id)),
+);
 const ids = computed(() => props.run.spec.tasks.map((t) => t.id));
 </script>
 <template>
@@ -23,7 +27,9 @@ const ids = computed(() => props.run.spec.tasks.map((t) => t.id));
     </div>
     <div class="two-up">
       <article v-for="k in sides" :key="k" class="card panel config">
-        <div class="overline">{{ k }}</div>
+        <div class="overline">
+          {{ k === 'baseline' ? 'Before the change' : 'After the change' }}
+        </div>
         <h3><span :class="k" class="dot" />{{ run.spec[k].name }}</h3>
         <div class="config-body">
           <div class="key-line">
@@ -32,7 +38,7 @@ const ids = computed(() => props.run.spec.tasks.map((t) => t.id));
           <div v-for="f in ['skill', 'memory', 'tools'] as const" :key="f" class="setting">
             <div class="between">
               <strong>{{
-                f === 'tools' ? 'Tools' : f === 'skill' ? 'Hermes skill' : 'Seeded memory'
+                f === 'tools' ? 'Tools' : f === 'skill' ? 'Skill' : 'Memory'
               }}</strong><span v-if="changes.includes(f)" class="tag lilac">Changed</span>
             </div>
             <pre v-if="run.spec[k][f] && run.spec[k][f] !== 'none'">{{
@@ -139,7 +145,7 @@ const ids = computed(() => props.run.spec.tasks.map((t) => t.id));
           up to {{ run.runtime.maxCalls }} calls</b
         >
         <span>Protocol</span><b>{{ run.runtime.protocol }} · {{ run.runtime.grader }}</b>
-        <template v-for="m in run.runtime.models" :key="m.id"
+        <template v-for="m in usedModels" :key="m.id"
           ><span>Model revision</span><code>{{ m.revision }}</code></template
         >
         <span>Spec SHA-256</span><code>{{ run.specHash }}</code>
@@ -158,7 +164,7 @@ const ids = computed(() => props.run.spec.tasks.map((t) => t.id));
         <span class="tiny">Run {{ c.repeat }}</span
         ><span class="mono">{{ time(c.latencyMs) }}</span>
         <span v-if="c.score" class="tag" :class="c.score.pass ? 'green' : 'red'"
-          ><Check v-if="c.score.pass" />{{ c.score.pass ? 'Pass' : 'Fail' }}</span
+          ><Check v-if="c.score.pass" /><X v-else />{{ c.score.pass ? 'Pass' : 'Fail' }}</span
         ><span v-else class="tag neutral">{{ c.state }}</span>
       </button>
     </div>

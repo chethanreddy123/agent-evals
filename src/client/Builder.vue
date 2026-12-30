@@ -394,7 +394,7 @@ watch(
             >
           </template>
           <label class="tick"
-            ><input type="checkbox" v-model="task.critical" />Critical · block rollout if the
+            ><input type="checkbox" v-model="task.critical" />Critical · hold the release if the
             candidate misses this task</label
           >
           <label
@@ -436,7 +436,7 @@ watch(
             </select></label
           >
           <label
-            >Hermes skill <small>Leave blank to disable</small>
+            >Skill <small>Leave blank to disable</small>
             <textarea
               v-model="spec[k].skill"
               :disabled="isReview"
@@ -447,7 +447,7 @@ watch(
             />
           </label>
           <label
-            >Seeded memory <small>Isolated on each run</small>
+            >Memory <small>Isolated on each run</small>
             <textarea
               v-model="spec[k].memory"
               :disabled="isReview"

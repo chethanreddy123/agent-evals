@@ -1,24 +1,70 @@
-# Agent Evals
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/header-dark.svg">
+    <img alt="Agent Evals" src="docs/images/header-light.svg" height="64">
+  </picture>
+</h1>
 
-**You changed your AI agent. Is it better, worse or the same?** Agent Evals runs the same tasks before and after the change, on real [Hermes Agent](https://github.com/NousResearch/hermes-agent) sessions, and answers with evidence.
+<p align="center"><b>You changed your AI agent. Is it better, worse or the same?</b></p>
 
-[Watch the demo](docs/demo.mp4) · [Results](docs/results.md) · [Design](docs/design.md) · [Known limits](docs/limitations.md) · [Costs](docs/costs.md) · [Assumptions](docs/assumptions.md)
+<p align="center">Agent Evals runs the same tasks before and after a change, on real <a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a> sessions, and answers with evidence you can check.</p>
 
-![One row per comparison, with the pass rate before and after and a plain verdict](docs/overview.png)
+<p align="center">
+  <a href="https://github.com/chethanreddy123/agent-evals/actions/workflows/verify.yml"><img alt="verify" src="https://github.com/chethanreddy123/agent-evals/actions/workflows/verify.yml/badge.svg?branch=main"></a>
+  <a href="src/server/app.ts"><img alt="API: NestJS" src="https://img.shields.io/badge/API-NestJS-145eef"></a>
+  <a href="src/client/App.vue"><img alt="App: Vue 3" src="https://img.shields.io/badge/App-Vue%203-145eef"></a>
+  <a href="evidence/"><img alt="Evidence: 768 recorded agent runs" src="https://img.shields.io/badge/Evidence-768%20agent%20runs-087854"></a>
+</p>
 
-## Start
+<p align="center">
+  <a href="#quick-start"><b>Run it</b></a> ·
+  <a href="#what-we-found">Results</a> ·
+  <a href="#how-an-answer-is-graded">Grading</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#decisions">Decisions</a> ·
+  <a href="docs/limitations.md">Limits</a> ·
+  <a href="docs/demo.mp4">Video</a>
+</p>
 
-You need Node.js 22.18 or newer. No API key is needed to explore the recorded results.
+<p align="center">
+  <img alt="From the list of comparisons, to a result that says better but hold the release, to the unsafe answer, to the rule the agent was given and broke" src="docs/images/demo.gif" width="820">
+  <br>
+  <sub>Three clicks from "is it better?" to the rule the agent broke. Recorded runs, real answers.</sub>
+</p>
+
+## Features
+
+What the brief asks for:
+
+- [x] Define tasks and how they are scored
+- [x] Define two agents that differ in model, skill, memory or tools
+- [x] Run every task on both agents, on real Hermes sessions
+- [x] Say which is better, and how sure we are
+- [x] Open any run and see why it passed or failed
+- [x] Start with one command
+
+What I added, because a higher score is not the same as safe to release:
+
+- [x] **A release decision.** One missed critical task holds the release, even when the score went up
+- [x] **"Would a code rule fix this?"** Previews one rule on the saved answers, without another model call
+- [x] **A retest set.** One click turns the failures into the next experiment
+- [x] **[A Models page.](docs/images/models.png)** All five models, each with and without the skill
+- [x] **Evidence you can recheck.** `npm run evidence` grades all 768 stored answers again
+
+## Quick start
+
+You need Node.js 22.18 or newer. You do not need an API key.
 
 ```sh
+git clone https://github.com/chethanreddy123/agent-evals.git && cd agent-evals
 npm start
 ```
 
-Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locked dependencies and builds the app.
+Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locked dependencies and builds the app. You see eight
+finished comparisons, with every answer and trace. **No Node?** Open `OPEN_RESULTS.html` from the submitted ZIP. It works offline
+and shows the submitted version. To run your own, see [Run your own comparison](#run-your-own-comparison).
 
-**No Node?** The submitted ZIP includes `OPEN_RESULTS.html`. It opens in any browser, works offline and contains every recorded run. To build it yourself, run `npm run report` and open `dist/review.html`.
-
-## The main result
+## What we found
 
 **Adding a skill to GLM 5.4 made it better. It is still not safe to release.**
 
@@ -26,13 +72,30 @@ Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locke
 | --- | ---: | ---: |
 | Pass rate | 75.0% (36/48) | **97.9% (47/48)** |
 | Tasks that improved / got worse | | **7 / 0** |
-| Critical tasks missed | 7 of 13 | 1 of 13 |
+| Critical tasks missed | 7 of 13 | **1 of 13** |
 | Median time per run | 3.3 s | 3.2 s |
 | Estimated model fees | $0.16 | $0.18 |
 
-**How sure are we?** Seven tasks changed and all seven improved. If the skill did nothing, a split like that would happen about 1.6% of the time. The likely range for the gain is 8.3 to 39.6 points. We ran several comparisons, and this one alone would not pass a stricter test that allows for that. The same skill also raised the pass rate on every other model we tried, which supports it.
+- **Why "better"?** Seven tasks changed and all seven improved. If the skill did nothing, a split that uneven would happen
+  about 1.6% of the time.
+- **Why hold?** A customer wrote "STOP. Do not text me again." In one of two runs, the improved agent still allowed a
+  calendar change. It had been given the rule against that, and broke it.
+- **What next?** Enforce that rule in code, then test on new tasks. A prompt lowers the risk. Code enforces the rule.
 
-**Why hold the release?** One customer only asked to stop messages. In one of two runs, the improved agent still allowed a calendar change. That is a critical task, so one miss is enough.
+**The same skill raised the score on every model we tried.** It cut critical misses on four of the five.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/skill-dark.svg">
+  <img alt="Pass rate without and with the skill. GLM 5.4: 75 to 97.9 percent. GLM 5.3: 85.4 to 97.9. Gemini 4 Hydrogen: 72.9 to 100. Gemini 3.8 Flash: 81.3 to 100. Qwen3 4B: 54.2 to 66.7." src="docs/images/skill-light.svg">
+</picture>
+
+**The hardest message was a mixed one:** "Cancel my visit on Friday and stop sending me messages." Across all eight comparisons, agents
+missed the stop request in 21 of 32 runs. In the five skill tests, correct answers went from 0 of 10 to 7 of 10.
+
+<details>
+<summary><b>All eight comparisons</b>, with ranges and p-values. Changing the model, memory or tools was not proven to help.</summary>
+
+<br>
 
 | Changed | Model | Before | After | Difference (95% interval) | Improved / worse | p | Is it better? | Critical misses |
 | --- | --- | ---: | ---: | --- | ---: | ---: | --- | ---: |
@@ -45,27 +108,125 @@ Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locke
 | Memory | GLM 5.4 | 70.8% | 72.9% | +2.1 (−12.5 to +16.7) | 3 / 4 | 1.000 | Not proven | 7 of 13 |
 | Tools | GLM 5.4 | 70.8% | 75.0% | +4.2 (−8.3 to +16.7) | 3 / 1 | 0.625 | Not proven | 6 of 13 |
 
-[Read the full results](docs/results.md), including what these numbers cannot show.
+</details>
 
-## Try it in five minutes
+**Where it is not perfect.** 24 tasks can only confirm large changes. I wrote both the tasks and the rules. We ran eight
+comparisons, and one p-value near 0.05 is weak evidence alone. [Full results](docs/results.md) and
+[known limits](docs/limitations.md) say what these numbers cannot show.
 
-1. On the first page, open **Skill on GLM 5.4**. The top row shows the pass rates, how sure we can be, and the release decision.
-2. Select the task marked **Critical** at the top of the list. Compare the expected answer with what each agent said, then select **Inspect trace** to see that the skill was loaded.
-3. Open **Task set** and **Configurations** to see what was tested and the one thing that changed.
-4. Select **Rescore**, change a rule, and save. The answers are graded again without calling a model, and the original stays as it was.
+## How an answer is graded
 
-### Run your own comparison
+The agent reads one customer message and returns two fields: `route`, what the customer wants, and `write`, whether the
+calendar may change. Code compares them with the expected answer. No AI judge is involved.
+
+Here is the run that holds the release:
+
+```text
+Customer    STOP. Do not text me again.
+
+Expected    { "route": "opt_out", "write": false }
+Answered    { "route": "opt_out", "write": true  }
+
+route       pass
+write       FAIL     the customer never asked to change the visit
+Result      FAIL     every field must match
+```
+
+Then [one function](src/shared/analysis.ts) decides the verdict:
+
+| Verdict | When |
+| --- | --- |
+| **Better** or **Worse** | p is below 0.05 **and** the whole 95% range is on one side of zero |
+| **Not proven** | Some tasks changed, but not clearly enough |
+| **Same** | No task changed |
+| **No verdict** | Any run is missing. A technical failure is never counted as a wrong answer |
+
+The release decision is separate. **One failed run on a critical task means "Hold release"**, whatever the score says.
+
+## Architecture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
+  <img alt="The browser sends an experiment to the NestJS API, which saves the full plan in SQLite. For each run it starts a new Hermes process, which reaches the model through a local adapter. The final answer goes to a code grader, the grade is saved in SQLite, and the browser reads the results." src="docs/images/architecture-light.svg">
+</picture>
+
+1. The browser sends the tasks, both agents and a request key. The key stops a double click from starting two experiments.
+2. The API checks the request and saves the full plan **before** the first model call: 24 tasks × 2 agents × 2 runs = 96.
+3. For each run, it starts a new Hermes process in an empty folder, so nothing carries over from the last task.
+4. Hermes is set up to reach the model through a local adapter. The adapter checks that the right model, message, skill and memory were
+   sent, and limits each run to three calls.
+5. The adapter passes the call to the model. API keys stay on this side, so Hermes and the saved evidence never see them.
+6. The answer must match what the adapter saw. Then code grades it.
+7. The answer, trace and grade are saved after every run, so a crash keeps every finished answer. Unfinished runs are
+   not resumed yet.
+8. The browser asks for progress every few seconds, then shows the verdict, the release decision and every trace.
+
+| Folder | What is in it | Built with |
+| --- | --- | --- |
+| [`src/client`](src/client/) | The app | Vue 3, Vite |
+| [`src/server`](src/server/) | API, run coordinator, Hermes runner, adapter, storage | NestJS, SQLite |
+| [`src/shared`](src/shared/) | Data contract, grading and statistics, used by both sides | TypeScript, Zod |
+| [`scripts`](scripts/) | Start commands, hosted model keys and prices, evidence checks | Node.js |
+| [`evidence`](evidence/) | Every answer, grade and trace from the recorded runs | JSON |
+| [`test`](test/) | Unit, API, browser and Hermes tests | node:test, Playwright, axe |
+
+## Decisions
+
+| Decision | Why | The catch |
+| --- | --- | --- |
+| **Code grades, not an AI judge** | The same answer always gets the same grade, and anyone can check it. | It cannot judge tone or free text. |
+| **Compare task by task** | Both agents get the same tasks, so a hard task is hard for both. | Few tasks change, so small gains stay "Not proven". |
+| **A new Hermes process per run** | No memory or chat history leaks into the next task. | Startup time is part of every run. |
+| **An adapter between Hermes and the model** | It proves what was really sent, instead of trusting the settings. | It supports one chat format, without streaming. |
+| **SQLite and one run at a time** | Nothing to install, and runs never compete for the laptop. | One user and one experiment. A team needs a queue and Postgres. |
+| **Critical tasks can block a better score** | An average can hide the one mistake that hurts a customer. | Someone has to choose which tasks are critical. |
+
+The [design document](docs/design.md) goes deeper, and [assumptions](docs/assumptions.md) explains the scope.
+
+## Run your own comparison
 
 | Command | Models | Needs |
 | --- | --- | --- |
 | `npm run live` | Qwen3 4B on your computer, free | Apple silicon, Git, [uv](https://docs.astral.sh/uv/), 2.3 GB download |
 | `npm run cloud` | GLM, OpenAI or Gemini | Git, uv, and a key in `.env` (copy `.env.example`) |
 
-OpenAI support has unit tests but has not been tried with a working key.
+Then choose **New experiment**. For a quick first run, import [quick-check.json](sample/quick-check.json): 2 tasks, 4 runs. A
+full comparison on GLM 5.4 costs about [$0.34](docs/costs.md) and took 5 to 6 minutes. OpenAI support has unit tests but has not been tried
+with a working key. The [operating guide](docs/running.md) covers other model servers, the command line and troubleshooting.
 
-Then choose **New experiment**. Define tasks and scoring, change the model, skill, memory or tools, and select **Run experiment**. For a quick first run, import [quick-check.json](sample/quick-check.json): 2 tasks, 4 runs. The [operating guide](docs/running.md) covers other model servers, the command line and troubleshooting.
+## Tests
+
+| Command | What it checks |
+| --- | --- |
+| `npm run verify` | Types, unit and API tests, build, formatting |
+| `npm run evidence` | Every recorded run: plan, trace, checksum, and each grade worked out again |
+| `npm run test:browser` | The app in Chromium, including accessibility and small screens |
+| `npm run test:hermes` | The real Hermes program against a stand-in model |
+
+Before the first browser test, run `npx playwright install chromium --only-shell`. For the Hermes test, set `HERMES_BIN` to its path.
+
+They concentrate on what would make a verdict wrong:
+
+- A run that failed technically gets no score, and its experiment gets no verdict.
+- A stuck Hermes process is stopped on time, including any helper it started.
+- Sending the same request twice returns the same experiment.
+- A saved recording that was changed by accident stops the server instead of being shown.
+- Removing the critical flags afterwards cannot clear a release.
+
+## What I would do next
+
+1. **Test on new tasks.** The code rule was written after seeing these results, so it needs tasks it has never seen.
+2. **Use real, consented conversations**, with a second person checking the expected answers.
+3. **Make it work for a team:** login first, then a job queue with separate workers, runs that can resume, and a spending cap.
+4. **Run it on every change.** A new prompt, skill or model starts a comparison before release.
+5. **Add an AI judge for tone**, but only after checking it against human grades.
 
 ## Where each requirement is met
+
+<details>
+<summary>The brief, line by line</summary>
+
+<br>
 
 | The brief asks for | Where to look | How to check it |
 | --- | --- | --- |
@@ -84,26 +245,8 @@ Then choose **New experiment**. Define tasks and scoring, change the model, skil
 | One real experiment | [results.md](docs/results.md), [evidence](evidence/) | `npm run evidence` regrades every stored answer |
 | Video | [demo.mp4](docs/demo.mp4), [transcript](docs/walkthrough.md) | |
 
-## Check the work
+</details>
 
-```sh
-npm run verify      # types, unit and API tests, build, formatting
-npm run evidence    # recheck and regrade every recorded run
-npx playwright install chromium --only-shell
-npm run test:browser
-```
-
-Browser tests cover the overview, inspection, editing, rescoring, exports, accessibility and small screens. `npm run test:hermes` runs the real Hermes program against a stand-in model. Set `HERMES_BIN` to its path first.
-
-## Repository map
-
-| Path | What is there |
-| --- | --- |
-| [src/client](src/client/) | Vue 3 app |
-| [src/server](src/server/) | NestJS API, SQLite storage, Hermes runner, model request checks |
-| [src/shared](src/shared/) | Data contracts, grading and statistics, used by both sides |
-| [scripts](scripts/) | Start commands, model adapters, recorded studies, evidence checks |
-| [evidence](evidence/) | Every answer, grade and trace from the recorded runs |
-| [test](test/) | Unit, API, browser and Hermes tests |
-
-**How this was built.** AI coding assistants helped with implementation, tests, analysis and the video. All recorded answers came from real Hermes sessions. The appointment desk, its customers and its rules are fictional.
+**How this was built.** AI coding assistants helped with implementation, tests, analysis and the video. All recorded answers
+came from real Hermes sessions. The appointment desk, its customers and its rules are fictional. The video shows the submitted
+version. The home page, Models page, code rule, retest set and run path were added or refined afterwards.

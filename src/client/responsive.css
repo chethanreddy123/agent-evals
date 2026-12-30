@@ -461,3 +461,18 @@
     font-size: 16px;
   }
 }
+
+@media (max-width: 540px) {
+  .top-inner:has(.models-link) {
+    display: flex;
+  }
+  .top-inner:has(.models-link) .brand {
+    flex: 1 1 calc(100% - 160px);
+  }
+  .top .models-link {
+    padding-inline: 7px;
+  }
+  .top .runtime-btn {
+    margin-right: 0;
+  }
+}

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" role="img">
+  <title>How Agent Evals works. Steps 1 to 5 run an agent, steps 6 to 8 grade it and show the result.</title>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif; fill: #f0f6fc; }
+    .name { font-weight: 600; font-size: 20px; } .quiet { fill: #a9b6c4; font-size: 17px; }
+    .box { fill: #161f2b; stroke: #3b4a5c; stroke-width: 1.5; } .area { fill: #0f1620; stroke: #263241; stroke-width: 1.5; }
+    .loop { fill: #11233c; stroke: #27497a; stroke-width: 1.5; stroke-dasharray: 6 5; }
+    .blue, .green { fill: none; stroke-width: 2; } .blue { stroke: #6ea8ff; } .green { stroke: #4cc79a; }
+    .step { font-weight: 700; font-size: 15px; fill: #0d1117; }
+  </style>
+  <defs><marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L10 5L0 9.5z" fill="#6ea8ff"/></marker><marker id="green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0.5L10 5L0 9.5z" fill="#4cc79a"/></marker></defs>
+  <rect class="area" x="16" y="16" width="970" height="488" rx="20"/>
+  <text class="name" x="42" y="52">Your computer</text>
+  <rect class="loop" x="514" y="72" width="450" height="410" rx="16"/><text class="name" x="538" y="106">For each of the 96 runs, one at a time</text>
+  <rect class="box" x="42" y="140" width="150" height="96" rx="12"/><text class="name" x="117.0" y="174" text-anchor="middle">Browser</text><text class="quiet" x="117.0" y="199" text-anchor="middle">Vue 3 app</text>
+  <rect class="box" x="274" y="140" width="168" height="96" rx="12"/><text class="name" x="358.0" y="174" text-anchor="middle">NestJS API</text><text class="quiet" x="358.0" y="199" text-anchor="middle">checks the request,</text><text class="quiet" x="358.0" y="220" text-anchor="middle">runs the plan</text>
+  <rect class="box" x="538" y="140" width="168" height="96" rx="12"/><text class="name" x="622.0" y="174" text-anchor="middle">Hermes Agent</text><text class="quiet" x="622.0" y="199" text-anchor="middle">new process,</text><text class="quiet" x="622.0" y="220" text-anchor="middle">empty memory</text>
+  <rect class="box" x="790" y="140" width="150" height="96" rx="12"/><text class="name" x="865.0" y="174" text-anchor="middle">Adapter</text><text class="quiet" x="865.0" y="199" text-anchor="middle">checks model,</text><text class="quiet" x="865.0" y="220" text-anchor="middle">input and limits</text>
+  <rect class="box" x="1030" y="140" width="154" height="96" rx="12"/><text class="name" x="1107.0" y="174" text-anchor="middle">Model</text><text class="quiet" x="1107.0" y="199" text-anchor="middle">GLM, Gemini</text><text class="quiet" x="1107.0" y="220" text-anchor="middle">or local Qwen</text>
+  <rect class="box" x="274" y="360" width="168" height="96" rx="12"/><text class="name" x="358.0" y="394" text-anchor="middle">SQLite</text><text class="quiet" x="358.0" y="419" text-anchor="middle">plan, answers,</text><text class="quiet" x="358.0" y="440" text-anchor="middle">traces, grades</text>
+  <rect class="box" x="538" y="360" width="168" height="96" rx="12"/><text class="name" x="622.0" y="394" text-anchor="middle">Code grader</text><text class="quiet" x="622.0" y="419" text-anchor="middle">no AI judge</text>
+  <path class="blue" d="M192 188H268" marker-end="url(#blue)"/>
+  <circle cx="228" cy="188" r="14" fill="#6ea8ff"/><text class="step" x="228" y="193" text-anchor="middle">1</text>
+  <path class="blue" d="M358 236V354" marker-end="url(#blue)"/>
+  <circle cx="358" cy="294" r="14" fill="#6ea8ff"/><text class="step" x="358" y="299" text-anchor="middle">2</text>
+  <text class="quiet" x="384" y="300" text-anchor="start">full plan first</text>
+  <path class="blue" d="M442 188H532" marker-end="url(#blue)"/>
+  <circle cx="486" cy="188" r="14" fill="#6ea8ff"/><text class="step" x="486" y="193" text-anchor="middle">3</text>
+  <path class="blue" d="M712 188H784" marker-end="url(#blue)" marker-start="url(#blue)"/>
+  <circle cx="748" cy="188" r="14" fill="#6ea8ff"/><text class="step" x="748" y="193" text-anchor="middle">4</text>
+  <path class="blue" d="M946 188H1024" marker-end="url(#blue)" marker-start="url(#blue)"/>
+  <circle cx="986" cy="188" r="14" fill="#6ea8ff"/><text class="step" x="986" y="193" text-anchor="middle">5</text>
+  <path class="green" d="M622 236V354" marker-end="url(#green)"/>
+  <circle cx="622" cy="294" r="14" fill="#4cc79a"/><text class="step" x="622" y="299" text-anchor="middle">6</text>
+  <text class="quiet" x="648" y="290" text-anchor="start">final answer, if it</text>
+  <text class="quiet" x="648" y="311" text-anchor="start">matches the trace</text>
+  <path class="green" d="M538 408H448" marker-end="url(#green)"/>
+  <circle cx="492" cy="408" r="14" fill="#4cc79a"/><text class="step" x="492" y="413" text-anchor="middle">7</text>
+  <path class="green" d="M274 408H117V242" marker-end="url(#green)"/>
+  <circle cx="117" cy="322" r="14" fill="#4cc79a"/><text class="step" x="117" y="327" text-anchor="middle">8</text>
+  <text class="quiet" x="142" y="328" text-anchor="start">results</text>
+</svg>
