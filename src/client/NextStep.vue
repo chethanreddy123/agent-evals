@@ -12,7 +12,7 @@ const regression = computed(() => regressionSpec(props.run));
 <template>
   <section v-if="guard && guard.criticalBefore" class="card next-step" aria-label="Next step">
     <div>
-      <h2>Would a code rule fix this?</h2>
+      <h2>Code rule preview</h2>
       <p>The rule: no calendar change when the agent picks stop messages, staff or information.</p>
       <p class="caption">
         Preview on saved answers. We chose this rule after seeing the failure, so test it on new

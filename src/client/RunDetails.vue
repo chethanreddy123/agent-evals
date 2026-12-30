@@ -147,6 +147,13 @@ const ids = computed(() => props.run.spec.tasks.map((t) => t.id));
         <template v-if="run.resumedAt?.length"
           ><span>Resumed</span><b>{{ run.resumedAt.map(dateText).join(', ') }}</b></template
         >
+        <template v-if="run.replaced && run.replaced.baseline + run.replaced.candidate"
+          ><span>Repeated after an error</span
+          ><b
+            >{{ run.spec.baseline.name }} {{ run.replaced.baseline }}, {{ run.spec.candidate.name }}
+            {{ run.replaced.candidate }}</b
+          ></template
+        >
         <span>Protocol</span><b>{{ run.runtime.protocol }} · {{ run.runtime.grader }}</b>
         <template v-for="m in usedModels" :key="m.id"
           ><span>Model revision</span><code>{{ m.revision }}</code></template

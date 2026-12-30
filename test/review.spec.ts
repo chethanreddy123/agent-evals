@@ -305,7 +305,7 @@ test('the overview answers each comparison and leads to its runs', async ({ page
   await page.goto('/');
   // Other tests may have saved a rescored copy under "Your experiments".
   const rows = page.locator('.overview-group').first().locator('.comparison');
-  await expect(page.locator('h1')).toHaveText('Did the change make the agent better?');
+  await expect(page.locator('h1')).toHaveText('Experiments');
   await expect(rows).toHaveCount(studies.length + 1);
   await noMajorAccessibilityIssues(page);
   for (const { run } of studies) {
@@ -330,7 +330,7 @@ test('the overview answers each comparison and leads to its runs', async ({ page
 test('the overview explains every recorded result and names each hold', async ({ page }) => {
   test.skip(studies.length < 7, 'Not every comparison is recorded');
   await page.goto('/');
-  const learned = page.getByRole('region', { name: 'What we learned' });
+  const learned = page.getByRole('region', { name: 'Key findings' });
   await expect(learned).toContainText('Higher score on 5 of 5 models');
   await expect(learned).toContainText('No task got worse. Fewer critical misses on 4 of 5.');
   await expect(learned).toContainText('Took 1.9× as long.');
@@ -453,7 +453,7 @@ test('the Models page shows each model with its logo, results and experiments', 
   await page.goto('/');
   test.skip((await page.locator('.comparison').count()) < 8, 'Needs every recorded comparison');
   await button(page, 'Models').click();
-  await expect(page.locator('h1')).toHaveText('Models we tested');
+  await expect(page.locator('h1')).toHaveText('Models');
   await expect(page).toHaveURL(/#models$/);
   const cards = page.locator('article.model');
   await expect(cards).toHaveCount(5);
@@ -469,13 +469,13 @@ test('the Models page shows each model with its logo, results and experiments', 
   await expect(glm).toContainText('$0.34');
   await noMajorAccessibilityIssues(page);
   await page.reload();
-  await expect(page.locator('h1')).toHaveText('Models we tested');
+  await expect(page.locator('h1')).toHaveText('Models');
   await button(page, /Skill on GLM 5\.4$/).click();
   await expect(page.locator('h1')).toHaveText('Skill on GLM 5.4');
   await page.goBack();
-  await expect(page.locator('h1')).toHaveText('Models we tested');
+  await expect(page.locator('h1')).toHaveText('Models');
   await page.goBack();
-  await expect(page.locator('h1')).toHaveText('Did the change make the agent better?');
+  await expect(page.locator('h1')).toHaveText('Experiments');
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, 'Models').click();
   await expect(cards.first()).toBeVisible();
@@ -484,4 +484,42 @@ test('the Models page shows each model with its logo, results and experiments', 
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
   expect(await overflow()).toBe(0);
+});
+
+test('the Telemetry page adds up to the recorded evidence and estimates a new test', async ({
+  page,
+}) => {
+  await page.goto('/');
+  test.skip((await page.locator('.comparison').count()) < 8, 'Needs every recorded comparison');
+  await button(page, 'Telemetry').click();
+  await expect(page.locator('h1')).toHaveText('Telemetry');
+  await expect(page).toHaveURL(/#telemetry$/);
+  const tiles = page.locator('.tiles dd:not(.detail)');
+  await expect(tiles.nth(0)).toHaveText('$2.56');
+  await expect(tiles.nth(1)).toHaveText('768');
+  const glm = page.getByRole('row').filter({ hasText: 'Skill on GLM 5.4' });
+  await expect(glm).toContainText('227,144');
+  await expect(glm).toContainText('4,777');
+  await expect(glm).toContainText('$0.34');
+  // The default estimate has the size of a recorded test, so it must agree with it.
+  await page.getByRole('combobox', { name: 'Model' }).selectOption('glm-5.4');
+  await expect(page.locator('.answer')).toContainText('About $0.34');
+  await expect(page.locator('.answer')).toContainText('96 runs');
+  await page.getByRole('spinbutton', { name: 'Tasks' }).fill('50');
+  await page.getByRole('combobox', { name: 'Repeats' }).selectOption('3');
+  await expect(page.locator('.answer')).toContainText('Choose up to 200 runs');
+  await noMajorAccessibilityIssues(page);
+  await page.reload();
+  await expect(page.locator('h1')).toHaveText('Telemetry');
+  await button(page, /Skill on GLM 5\.4/).click();
+  await expect(page.locator('h1')).toHaveText('Skill on GLM 5.4');
+  await page.goBack();
+  await expect(page.locator('h1')).toHaveText('Telemetry');
+  for (const width of [768, 390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+  }
 });

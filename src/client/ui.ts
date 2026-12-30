@@ -30,6 +30,7 @@ export const dateText = (d: string) =>
 export const probability = (n: number | null) =>
   n === null ? '—' : n === 1 ? '1.000' : n < 0.001 ? '< 0.001' : n.toFixed(3);
 export const busy = (status?: Status) => status === 'running' || status === 'queued';
+export const factorName = { model: 'Model', skill: 'Skill', memory: 'Memory', tools: 'Tools' };
 export const outcomeName = {
   gain: 'Improved',
   loss: 'Regressed',

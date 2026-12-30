@@ -20,7 +20,7 @@ const example = computed(
   <section class="stack">
     <section class="sensitivity card" v-if="example">
       <div class="scenario">
-        <h2>What would one check miss?</h2>
+        <h2>Score one field only</h2>
         <label
           >Score only
           <select

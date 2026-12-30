@@ -118,14 +118,18 @@ The [offline export](../src/server/report.ts) combines one or more completed exp
 - A UUID request key plus the normalized request digest protects retries. The same key and body return the original experiment. Reusing it for a different body conflicts.
 - SQLite stores the header and per-run cells. Short transactions update the affected cell and overall state together. WAL permits consistent reads. No network call holds an open data transaction.
 - `evidence/experiment.json` and every file in `evidence/studies/` are checked and imported as read-only at startup. A changed or invalid recording stops the server instead of being shown.
-- A separate SQLite lock limits each data directory to one coordinator. The server rejects a second simultaneous live experiment. A browser refresh resumes observation through the experiment ID.
-- Cancellation marks unfinished cells and stops the runner. Two consecutive runner errors stop the rest of the batch. On restart, an interrupted run is never silently retried. A late response cannot overwrite a terminal state.
+- A separate SQLite lock limits each data directory to one coordinator. Experiments wait in a queue in memory and run one at a time, so they never compete for the same model limits. A browser refresh resumes observation through the experiment ID.
+- Cancellation marks unfinished cells and stops the runner. Two consecutive runner errors stop the rest of the batch. On restart, waiting and interrupted experiments stop, and nothing starts by itself, because runs cost money. A late response cannot overwrite a terminal state.
+- Resume puts only unfinished cells back in the plan, in their original order. It never replaces a graded answer or an invalid reply, because choosing which answers to repeat would bias the result. It is refused if the runtime settings changed. The experiment records each time it was resumed, and fees of replaced runs still count toward the spending limit.
+- The spending limit stops an experiment when the fees so far, plus the most expensive run so far, would pass it. A call without token counts is charged at its full output limit.
 - Rescoring creates another ID that points to the original. Agent settings, prompts, task order and repeats must match. The server recomputes grades from saved answers, retaining original traces. This is a sensitivity check, never fresh evidence.
 - The [recording verifier](../src/server/protocol.ts) checks the digest, plan, task pairing, session uniqueness, configuration flags, usage and recomputed grades. A digest helps detect file changes. It is not a signature and cannot prove independent authorship.
 
-## What would change before production
+## Shared use
 
-This is a single-operator, local evaluation service. The [known limits](limitations.md) list what it does not do and the order in which a team version should add it: access control first, then isolated workers with spending caps, then a hidden test set drawn from real traffic. [Assumptions](assumptions.md) records the choices behind the current scope.
+On a laptop the app accepts only pages from the same computer. For a team it runs [behind a sign-in proxy](operations.md), which proves itself with a secret on every request. The app refuses to listen on a network without one. It has no login of its own, because a company already has one and a second would be weaker.
+
+It is built for one team on one server. The [known limits](limitations.md) list what a larger rollout needs: roles and workspaces first, then Postgres with separate workers, then a hidden test set drawn from real traffic. [Assumptions](assumptions.md) records the choices behind the current scope.
 
 ## Visual design
 

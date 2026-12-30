@@ -44,6 +44,19 @@
   .top-inner {
     gap: 10px;
   }
+  .top-inner:has(.models-link) {
+    gap: 6px;
+  }
+  .top .experiments {
+    margin-left: 0;
+  }
+  .top .models-link svg,
+  .top-inner:has(.models-link) .experiments svg:first-child:not(:last-child) {
+    display: none;
+  }
+  .top .runtime-btn {
+    white-space: nowrap;
+  }
   .divider {
     display: none;
   }

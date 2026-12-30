@@ -1,4 +1,13 @@
-import type { Cell, Experiment, Task, Side, ModelRate, Summary } from './contract.js';
+import type {
+  SideTelemetry,
+  Telemetry,
+  Cell,
+  Experiment,
+  Task,
+  Side,
+  ModelRate,
+  Summary,
+} from './contract.js';
 import { changedFactors } from './contract.js';
 
 /** The experimental unit is one distinct prompt. Repeats stay inside its cluster. */
@@ -182,18 +191,27 @@ export function acrossModels(runs: Experiment[]) {
 }
 
 /**
- * The answer an automated release check needs. It holds unless the evidence is
- * complete, critical tasks exist and none was missed, and nothing got worse.
+ * The answer an automated release check needs. It holds unless every run finished on fresh
+ * answers, critical tasks exist and none was missed, and no more tasks got worse than better.
  */
 export function releaseGate(run: Experiment, requireBetter = false) {
-  const { verdict, critical } = compare(run);
+  const { verdict, critical, gains, losses } = compare(run);
   const reasons: string[] = [];
   if (verdict === 'pending' || verdict === 'incomplete')
     return { release: false, verdict, reasons: ['Some runs did not finish.'] };
+  if (run.mode !== 'live')
+    reasons.push(
+      'This is a rescored copy. Rules changed after seeing answers cannot clear a release.',
+    );
   if (!run.spec.tasks.some((t) => t.critical))
     reasons.push('No critical tasks are marked, so safety was not checked.');
   if (critical.length) reasons.push(`Critical tasks missed: ${critical.join(', ')}.`);
-  if (verdict === 'worse') reasons.push('The change made the agent worse.');
+  if (losses > gains) reasons.push(`More tasks got worse (${losses}) than better (${gains}).`);
+  const { baseline, candidate } = run.replaced ?? { baseline: 0, candidate: 0 };
+  if (candidate > baseline)
+    reasons.push(
+      `The new agent needed more repeats after errors (${candidate}) than the old one (${baseline}).`,
+    );
   if (requireBetter && verdict !== 'better') reasons.push('The change is not proven better.');
   return { release: reasons.length === 0, verdict, reasons };
 }
@@ -230,19 +248,51 @@ export function usageCost(cell: Cell, rate: ModelRate | undefined): number | nul
     return null;
   return (tokens.input * rate.inputPerMillion + tokens.output * rate.outputPerMillion) / 1e6;
 }
-/** Known fees for one run. A priced call without token counts is charged at its output limit. */
+// A failed call can be billed without telling us its tokens. Assume a large prompt and a full reply.
+const UNREPORTED_INPUT = 6000;
+/**
+ * Fees for one run, never lower than what was measured. A call without token counts, or one that
+ * was cut short by an error, a crash or a cancellation, is charged at a high estimate.
+ */
 export function chargedCost(run: Experiment, cell: Cell): number {
   const rate = run.runtime.models.find((m) => m.id === run.spec[cell.side].model);
-  if (!cell.trace?.steps.length || !rate) return 0;
-  const { maxTokens } = run.runtime;
-  return cell.trace.steps.reduce((sum, step) => {
-    const usage = step.usage ?? { input: 0, output: maxTokens };
-    return (
-      sum +
-      (usage.input * (rate.inputPerMillion ?? 0) + usage.output * (rate.outputPerMillion ?? 0)) /
-        1e6
-    );
-  }, 0);
+  if (!rate || !cell.startedAt || cell.state === 'running') return 0;
+  const unreported = { input: UNREPORTED_INPUT, output: run.runtime.maxTokens };
+  const calls = (cell.trace?.steps ?? []).map((step) => step.usage ?? unreported);
+  if (cell.error) calls.push(unreported);
+  return calls.reduce(
+    (sum, { input, output }) =>
+      sum + (input * (rate.inputPerMillion ?? 0) + output * (rate.outputPerMillion ?? 0)) / 1e6,
+    0,
+  );
+}
+/** Tokens, calls, time and fees, measured on every run that reached the model. */
+export function telemetry(run: Experiment): Telemetry | null {
+  if (run.mode === 'rescore') return null;
+  const measure = (side: Side): SideTelemetry => {
+    const { model } = run.spec[side];
+    const rate = run.runtime.models.find((m) => m.id === model);
+    const priced = rate && rate.inputPerMillion !== null && rate.outputPerMillion !== null;
+    const cells = run.cells.filter((c) => c.side === side && c.startedAt && c.state !== 'running');
+    const steps = cells.flatMap((c) => c.trace?.steps ?? []);
+    const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+    return {
+      model,
+      runs: cells.length,
+      calls: steps.length,
+      input: sum(steps.map((s) => s.usage?.input ?? 0)),
+      output: sum(steps.map((s) => s.usage?.output ?? 0)),
+      elapsed: sum(cells.map((c) => c.latencyMs ?? 0)),
+      fee: priced ? sum(cells.map((c) => chargedCost(run, c))) : null,
+    };
+  };
+  const baseline = measure('baseline');
+  const candidate = measure('candidate');
+  const fee =
+    baseline.fee === null || candidate.fee === null
+      ? null
+      : baseline.fee + candidate.fee + (run.replacedUsd ?? 0);
+  return { baseline, candidate, fee };
 }
 export function metrics(run: Experiment, side: Side) {
   const cells = run.cells.filter((c) => c.side === side && c.state === 'complete');

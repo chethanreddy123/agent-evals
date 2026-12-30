@@ -2,9 +2,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConflictException, NotFoundException } from '@nestjs/common';
-import type { Cell, Experiment, ListEntry, Summary } from '../shared/contract.js';
+import type { Cell, Experiment, ListEntry, Summary, Telemetry } from '../shared/contract.js';
 import { unfinishedCells } from '../shared/contract.js';
-import { chargedCost, pairRows, summarize } from '../shared/analysis.js';
+import { chargedCost, pairRows, summarize, telemetry } from '../shared/analysis.js';
 import { digest, now, verifyRecording } from './protocol.js';
 
 interface RecordRow {
@@ -52,6 +52,17 @@ export class Store {
       this.summaries.set(id, value);
     }
     return value;
+  }
+  // Recomputed only when a run finishes or the experiment changes state.
+  private readonly usage = new Map<string, { key: string; value: Telemetry | null }>();
+  private telemetryOf(run: Header, finished: number) {
+    const key = [run.status, finished, run.resumedAt?.length ?? 0].join();
+    let entry = this.usage.get(run.id);
+    if (entry?.key !== key) {
+      entry = { key, value: telemetry(this.read(run.id)) };
+      this.usage.set(run.id, entry);
+    }
+    return entry.value;
   }
   constructor(dir: string, recordings: string[] = []) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -136,6 +147,7 @@ export class Store {
         total: row.total,
         delta: row.delta,
         summary: run.status === 'complete' ? this.summaryOf(run.id) : null,
+        telemetry: this.telemetryOf(run, row.finished),
       };
     });
   }
@@ -225,6 +237,10 @@ export class Store {
       if (!changed.length) throw new ConflictException('There is nothing left to resume.');
       run.replacedUsd =
         (run.replacedUsd ?? 0) + changed.reduce((sum, c) => sum + chargedCost(run, c), 0);
+      run.replaced ??= { baseline: 0, candidate: 0 };
+      for (const c of changed)
+        if (c.error && ['timeout', 'engine', 'provider'].includes(c.error.kind))
+          run.replaced[c.side]++;
       for (const c of changed)
         Object.assign(c, {
           state: 'queued',

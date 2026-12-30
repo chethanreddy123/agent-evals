@@ -51,6 +51,15 @@ What I added, because a higher score is not the same as safe to release:
 - [x] **[A Models page.](docs/images/models.png)** All five models, each with and without the skill
 - [x] **Evidence you can recheck.** `npm run evidence` grades all 768 stored answers again
 
+What a team needs to [run it every day](docs/operations.md):
+
+- [x] **A queue.** Start several experiments. They run in order
+- [x] **Resume.** After a crash, graded answers are kept and only the rest runs
+- [x] **A spending limit** for each experiment, $5 unless you change it
+- [x] **A release gate.** `npm run gate` fails your pipeline when a critical task is missed
+- [x] **Safe to share.** Works behind your company sign-in, and refuses to start on a network without it
+- [x] **A container, health check, activity log and live backups**
+
 ## Quick start
 
 You need Node.js 22.18 or newer. You do not need an API key.
@@ -157,8 +166,8 @@ The release decision is separate. **One failed run on a critical task means "Hol
    sent, and limits each run to three calls.
 5. The adapter passes the call to the model. API keys stay on this side, so Hermes and the saved evidence never see them.
 6. The answer must match what the adapter saw. Then code grades it.
-7. The answer, trace and grade are saved after every run, so a crash keeps every finished answer. Unfinished runs are
-   not resumed yet.
+7. The answer, trace and grade are saved after every run, so a crash keeps every finished answer. **Resume**
+   runs only what is missing.
 8. The browser asks for progress every few seconds, then shows the verdict, the release decision and every trace.
 
 | Folder | What is in it | Built with |
@@ -178,7 +187,7 @@ The release decision is separate. **One failed run on a critical task means "Hol
 | **Compare task by task** | Both agents get the same tasks, so a hard task is hard for both. | Few tasks change, so small gains stay "Not proven". |
 | **A new Hermes process per run** | No memory or chat history leaks into the next task. | Startup time is part of every run. |
 | **An adapter between Hermes and the model** | It proves what was really sent, instead of trusting the settings. | It supports one chat format, without streaming. |
-| **SQLite and one run at a time** | Nothing to install, and runs never compete for the laptop. | One user and one experiment. A team needs a queue and Postgres. |
+| **SQLite and one run at a time** | Nothing to install, and runs never compete for the laptop. | One server for one team. Several servers would need Postgres and separate workers. |
 | **Critical tasks can block a better score** | An average can hide the one mistake that hurts a customer. | Someone has to choose which tasks are critical. |
 
 The [design document](docs/design.md) goes deeper, and [assumptions](docs/assumptions.md) explains the scope.
@@ -217,8 +226,8 @@ They concentrate on what would make a verdict wrong:
 
 1. **Test on new tasks.** The code rule was written after seeing these results, so it needs tasks it has never seen.
 2. **Use real, consented conversations**, with a second person checking the expected answers.
-3. **Make it work for a team:** login first, then a job queue with separate workers, runs that can resume, and a spending cap.
-4. **Run it on every change.** A new prompt, skill or model starts a comparison before release.
+3. **Grow past one team:** roles, separate workspaces, Postgres and workers that run side by side.
+4. **Start it on every change.** The release gate exists. Next, a new prompt, skill or model should trigger it.
 5. **Add an AI judge for tone**, but only after checking it against human grades.
 
 ## Where each requirement is met

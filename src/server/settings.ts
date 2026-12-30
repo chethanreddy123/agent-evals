@@ -123,7 +123,7 @@ export class Settings {
         .number()
         .min(0)
         .max(10000)
-        .parse(env.EVAL_BUDGET_USD ?? 5) || null;
+        .parse(env.EVAL_BUDGET_USD?.trim() || 5) || null;
     this.runtime = {
       engine: env.EVAL_ENGINE || 'Hermes Agent CLI · one-shot',
       endpoint: this.backend?.name ?? 'No inference endpoint',

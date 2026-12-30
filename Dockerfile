@@ -5,7 +5,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY . .
-RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund
+RUN npm run build && npm prune --omit=dev --ignore-scripts --no-audit --no-fund \
+  && chmod -R a+rX package.json node_modules dist evidence sample
 
 FROM node:22-bookworm-slim
 ARG HERMES_REV=6e07eb48387044dbcaf12490931c2b8ca7ec8653

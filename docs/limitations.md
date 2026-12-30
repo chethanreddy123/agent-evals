@@ -26,22 +26,24 @@
 - **No learned memory.** Memory is a fixed snapshot loaded before the run.
 - **One tool.** Only the Hermes task list can be enabled. The agent never touches a calendar, browser, shell or email.
 - **One experiment at a time**, up to 50 tasks, 5 repeats and 200 runs. Runs are sequential.
-- **No automatic retry of a failed run.** Two engine errors in a row stop the experiment, and any missing pair withholds the verdict.
-- **No spending cap.** Calls and output tokens per run are limited, but there is no dollar limit. Review the run count before starting.
+- **No automatic retry of a failed run.** Two engine errors in a row stop the experiment, and any missing pair withholds the verdict. A person chooses **Resume**.
+- **The queue does not survive a restart.** Waiting experiments are kept as stopped, and each needs **Resume**.
+- **The spending limit is an estimate.** It uses the prices in `scripts/cloud-models.mts` and measured tokens. The first run can pass a very small limit, and a call that failed without reporting tokens may still be billed. Set a limit with your provider too.
 - **Prompts are fingerprinted, not stored in full.** The trace shows the skill, memory, tools, tokens and tool calls. It stores a hash of the complete system prompt instead of its text.
 
 ## Security and privacy
 
-- The app listens only on `127.0.0.1` and has no login. Anyone using the same computer account can read its data.
+- The app has no login. On a laptop it listens only on `127.0.0.1`. For a team it needs [a sign-in proxy](operations.md), and its safety depends on that proxy being set up correctly.
+- Everyone who can sign in can see, start and cancel every experiment.
 - Tasks, answers and traces are stored unencrypted in `.local/`. Exports contain them too. Use synthetic data.
 - In hosted mode, prompts are sent to the selected provider. Keys are read from your git-ignored `.env`, stay in the local adapter, and are never passed to Hermes, stored with results or logged.
 - The checksum on each recording detects accidental changes. It is not a signature and does not prove who created the file.
 
-## Before a team uses it
+## Before more than one team uses it
 
-1. Login, workspaces and access control.
-2. A job queue with isolated workers, a spending cap and resumable runs.
+1. Roles, workspaces and a spending limit per team, not only per experiment.
+2. Postgres and isolated workers, so experiments can run side by side on several servers.
 3. More tasks sampled from real, consented traffic, plus a hidden test set.
 4. Human review of disputed labels, and a judge model only after checking it against those labels.
-5. Retention rules, encryption and an audit log.
-6. Automatic checks that run a comparison when a model, skill or prompt changes.
+5. Retention rules and encryption of stored data.
+6. A trigger that starts the release gate when a model, skill or prompt changes.

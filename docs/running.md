@@ -95,6 +95,7 @@ The client prints the request key and experiment ID before polling. If the clien
 | `MLX_PORT` | 8347 | Managed MLX listener |
 | `EVAL_DATA` | `.local/data` | SQLite data and single-process lock |
 | `EVAL_MAX_TOKENS` | 256 local, 2048 hosted | Output limit per model call, from 256 to 8192 |
+| `EVAL_BUDGET_USD` | 5 | Most one experiment may spend on model fees. `0` turns the limit off |
 | `EVAL_TIMEOUT_MS` | 120000 | Per-answer deadline from 1 second to 10 minutes |
 | `HERMES_BIN` | Managed CLI in live setup | Optional executable override |
 | `EVAL_ENGINE` | Set by managed installation | Provenance label if providing a CLI yourself |
@@ -107,7 +108,8 @@ The client prints the request key and experiment ID before polling. If the clien
 - **A model times out**. Look at the run log. The server keeps completed work and withholds the decision. If the model is slow on your machine, increase the timeout before starting a new experiment. Keep both attempts when reporting results.
 - **Cannot start a second process**. Only one process may own a data directory. Stop that process first or choose a new `EVAL_DATA` directory. Never remove a live lock.
 - **A hosted model returns an error**. The terminal shows the provider's status and error code, never its full message. 401 means a bad key, 404 a model your account cannot use, and 429 a rate or spending limit.
-- **Storage**. Stop the server before making a backup of the data directory. The model cache is separate. Raw inputs and responses stay in SQLite and in exported JSON. The supplied recording is read-only. Keep the server on a trusted device.
+- **An experiment stopped early**. The page says why. Fix the cause and choose **Resume**. Graded answers are kept.
+- **Storage**. `npm run backup` copies the database safely while the server runs. The model cache is separate. Raw inputs and responses stay in SQLite and in exported JSON. The supplied recording is read-only. Keep the server on a trusted device.
 
 ## Local API
 
@@ -117,7 +119,9 @@ The client prints the request key and experiment ID before polling. If the clien
 | POST | `/api/experiments` | JSON with `mode`, `spec` and a UUID `Idempotency-Key` header. Rescoring also requires `sourceId`. |
 | GET | `/api/experiments/:id` | Current status and all planned attempts |
 | POST | `/api/experiments/:id/cancel` | Cancel unfinished work. Use an empty JSON object. |
+| POST | `/api/experiments/:id/resume` | Run only what is missing in a stopped experiment. Use an empty JSON object. |
+| GET | `/api/health` | 200 while the server and database work |
 | GET | `/api/experiments/:id/export` | Download the snapshot and its digest |
 | GET | `/api/experiments/:id/report` | Download a self-contained HTML report. Unfinished experiments return 409. |
 
-The API accepts at most 512 KiB of JSON per request. Each experiment has 1–50 distinct inputs, two configurations, 1–5 repeats and at most 200 runs. A run can make up to three model calls, each with the configured output limit. The local service has no authentication. Keep it off shared networks.
+The API accepts at most 512 KiB of JSON per request. Each experiment has 1–50 distinct inputs, two configurations, 1–5 repeats and at most 200 runs. A run can make up to three model calls, each with the configured output limit. The app has no login of its own. To share it, follow [Running it for a team](operations.md).

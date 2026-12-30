@@ -21,6 +21,7 @@ import {
   RotateCw,
   Copy,
   Cpu,
+  Gauge,
   RefreshCw,
   FileText,
   Layers,
@@ -36,11 +37,12 @@ import type {
   Spec,
 } from '../shared/contract.js';
 import { unfinishedCells } from '../shared/contract.js';
-import { compare, summarize } from '../shared/analysis.js';
+import { compare, summarize, telemetry } from '../shared/analysis.js';
 import { regressionSpec } from '../shared/guard.js';
 import { api, busy, dateText, deepCopy, diff, errorText, saveJson, statusLabel } from './ui.js';
 import Overview from './Overview.vue';
 import Models from './Models.vue';
+import TelemetryPage from './Telemetry.vue';
 import Results from './Results.vue';
 import Diagnostics from './Diagnostics.vue';
 import RunDetails from './RunDetails.vue';
@@ -73,6 +75,7 @@ const entries = computed<ListEntry[]>(
       total: run.cells.length,
       delta: compare(run).delta,
       summary: summarize(run),
+      telemetry: telemetry(run),
     })) ??
     [],
 );
@@ -86,8 +89,11 @@ const tabs = [
   { id: 'config', title: 'Configurations', icon: SlidersHorizontal },
   { id: 'execution', title: 'Execution', icon: Activity },
 ] as const;
-/** The two pages that are not about one experiment. */
-const page = ref<'home' | 'models'>('home');
+/** The pages that are not about one experiment. */
+type Page = 'home' | 'models' | 'telemetry';
+const pageTitle = { home: '', models: 'Models · ', telemetry: 'Telemetry · ' };
+const pageOf = (id: string | null): Page => (id === 'models' || id === 'telemetry' ? id : 'home');
+const page = ref<Page>('home');
 type Dialog = 'history' | 'method' | 'new' | 'stop' | 'runtime' | 'inspect' | 'export' | null;
 const library = shallowRef<Library>(),
   run = shallowRef<Experiment>(),
@@ -129,7 +135,10 @@ const stopped = computed(() => {
   // The last unfinished run says why the whole experiment stopped.
   const reason = run.value.cells.findLast((c) => c.error)?.error?.message;
   const done = run.value.cells.filter((c) => c.state === 'complete').length;
-  return `${reason ?? 'This experiment stopped early.'} ${done} of ${run.value.cells.length} runs are graded.`;
+  const graded = `${done} of ${run.value.cells.length} runs are graded.`;
+  if (run.value.cells.some((c) => c.error?.kind === 'invalid'))
+    return `An agent gave no usable answer, so there is no verdict. ${graded} Edit a copy to test again.`;
+  return `${reason ?? 'This experiment stopped early.'} ${graded}`;
 });
 const highWater = computed(() => run.value?.cells.find((c) => c.state === 'running'));
 const sample = computed(
@@ -193,7 +202,7 @@ function restore(event: PopStateEvent) {
   const id = (event.state as { id?: string | null } | null)?.id ?? location.hash.slice(1);
   if (id && id === run.value?.id && !draft.value) modal.value = null;
   else if (id && entries.value.some((e) => e.id === id)) openEntry(id, 'none');
-  else if (hasOverview.value) overview('none', id === 'models' ? 'models' : 'home');
+  else if (hasOverview.value) overview('none', pageOf(id));
 }
 function display(current: Experiment, move?: 'push' | 'replace' | 'none') {
   run.value = current;
@@ -223,7 +232,7 @@ async function poll(id: string, v: number) {
     timer = window.setTimeout(() => void poll(id, v), 2800);
   }
 }
-function overview(move: 'push' | 'replace' | 'none' = 'push', to: 'home' | 'models' = 'home') {
+function overview(move: 'push' | 'replace' | 'none' = 'push', to: Page = 'home') {
   page.value = to;
   revision++;
   window.clearTimeout(timer);
@@ -231,8 +240,8 @@ function overview(move: 'push' | 'replace' | 'none' = 'push', to: 'home' | 'mode
   draft.value = null;
   modal.value = null;
   issue.value = '';
-  document.title = to === 'models' ? 'Models · Agent Evals' : 'Agent Evals';
-  visit(to === 'models' ? 'models' : null, move);
+  document.title = pageTitle[to] + 'Agent Evals';
+  visit(to === 'home' ? null : to, move);
   if (!recordings) void watchOverview(revision);
 }
 // Keep the list current while anything is still running.
@@ -271,8 +280,7 @@ async function load(target?: string, move: 'push' | 'replace' | 'none' = 'replac
     if (id) {
       const next = await api.run(id);
       if (v === revision) display(next, move);
-    } else if (hasOverview.value)
-      overview('replace', location.hash === '#models' ? 'models' : 'home');
+    } else if (hasOverview.value) overview('replace', pageOf(location.hash.slice(1)));
     else modal.value = null;
   } catch (e) {
     issue.value = errorText(e);
@@ -403,6 +411,14 @@ onBeforeUnmount(() => {
         @click="overview('push', 'models')"
       >
         <Cpu />Models
+      </button>
+      <button
+        v-if="!draft && hasOverview"
+        class="experiments models-link"
+        :aria-current="!run && page === 'telemetry' ? 'page' : undefined"
+        @click="overview('push', 'telemetry')"
+      >
+        <Gauge />Telemetry
       </button>
       <button v-if="library" class="runtime-btn" @click="dialog('runtime')">
         <span class="led" :class="{ on: library.health.ready }" />{{
@@ -546,6 +562,12 @@ onBeforeUnmount(() => {
       <RunDetails v-else :view="tab" :run="run" @inspect="inspect" />
     </template>
     <Models v-else-if="hasOverview && page === 'models'" :entries="entries" @open="openEntry" />
+    <TelemetryPage
+      v-else-if="hasOverview && page === 'telemetry'"
+      :entries="entries"
+      :limit="library?.health.ready ? library.health.budgetUsd : undefined"
+      @open="openEntry"
+    />
     <Overview v-else-if="hasOverview" :entries="entries" @open="openEntry" />
     <section v-else-if="library" class="card empty first">
       <Layers />

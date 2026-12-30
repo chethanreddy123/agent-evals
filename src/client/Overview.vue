@@ -81,11 +81,10 @@ const scale = computed(() => {
 </script>
 <template>
   <div class="overview-intro">
-    <h1>Did the change make the agent better?</h1>
+    <h1>Experiments</h1>
     <p v-if="runs">
-      An appointment agent reads a customer’s text and decides what to do. A mistake can change the
-      wrong visit or ignore a STOP. Each row tests one change on the same tasks, {{ runs }} real
-      runs in total.
+      An appointment agent reads a customer’s text and decides what to do. Each row tests one change
+      on the same tasks. {{ runs }} real runs in total.
     </p>
     <p v-else>Each row tests one change on the same tasks. Open a row to see why.</p>
   </div>
@@ -103,7 +102,7 @@ const scale = computed(() => {
     </button>
   </section>
   <section v-if="recorded.length > 1" class="learned" aria-labelledby="learned-title">
-    <h2 id="learned-title">What we learned</h2>
+    <h2 id="learned-title">Key findings</h2>
     <div class="takeaways">
       <article v-for="c in cards" :key="c.factor" class="card">
         <span class="tag lilac">{{ factorName[c.factor] }}</span>
@@ -119,7 +118,7 @@ const scale = computed(() => {
     <div class="card comparisons">
       <div class="comparison-head" aria-hidden="true">
         <span>What changed</span><span>Before and after</span><span>Difference and range</span
-        ><span>Is it better?</span><span>Critical misses</span><span />
+        ><span>Verdict</span><span>Critical misses</span><span />
       </div>
       <button v-for="e in g.items" :key="e.id" class="comparison" @click="$emit('open', e.id)">
         <span class="comparison-name">

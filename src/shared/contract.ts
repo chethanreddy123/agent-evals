@@ -219,6 +219,8 @@ export interface Experiment {
   resumedAt?: string[];
   /** Fees of failed runs that a resume replaced, so the spending limit still counts them. */
   replacedUsd?: number;
+  /** Runs a resume repeated after an error that may be the agent's own fault, such as a timeout. */
+  replaced?: Record<Side, number>;
 }
 /**
  * Runs that a resume may start again. A graded answer is never replaced, and
@@ -226,7 +228,9 @@ export interface Experiment {
  */
 export function unfinishedCells(run: Experiment) {
   if (run.mode !== 'live' || !['incomplete', 'cancelled'].includes(run.status)) return [];
-  return run.cells.filter((c) => c.state !== 'complete' && c.error?.kind !== 'invalid');
+  // One invalid reply already withholds the verdict, so more runs would only cost money.
+  if (run.cells.some((c) => c.error?.kind === 'invalid')) return [];
+  return run.cells.filter((c) => c.state !== 'complete');
 }
 export interface ListEntry {
   id: string;
@@ -241,6 +245,25 @@ export interface ListEntry {
   delta: number | null;
   /** Null until every pair is complete. */
   summary: Summary | null;
+  /** What the runs used so far. Null for a rescored copy, which makes no model calls. */
+  telemetry: Telemetry | null;
+}
+export interface Telemetry {
+  baseline: SideTelemetry;
+  candidate: SideTelemetry;
+  /** Estimated model fees in USD, including runs a resume replaced. Null if a model has no price. */
+  fee: number | null;
+}
+export interface SideTelemetry {
+  model: string;
+  /** Runs that were started, including failed ones. */
+  runs: number;
+  calls: number;
+  input: number;
+  output: number;
+  /** Total milliseconds of these runs. */
+  elapsed: number;
+  fee: number | null;
 }
 export interface Summary {
   factors: ReturnType<typeof changedFactors>;

@@ -229,17 +229,22 @@ export class Hermes implements Inference {
         },
       };
     } catch (e) {
+      // Looping on a tool is how the agent behaved, so it must not be repeated until it passes.
+      const outOfCalls =
+        gateway.steps.length >= runtime.maxCalls && gateway.steps.at(-1)!.calls.length > 0;
       const failure = cancel.aborted
         ? new EngineError('cancelled', 'Cancelled by the operator.')
         : deadline.aborted
           ? new EngineError('timeout', 'Hermes exceeded the time limit for this run.')
-          : (gateway.failure ??
-            (e instanceof EngineError
-              ? e
-              : new EngineError(
-                  'engine',
-                  'No verifiable completion. Check the Hermes environment and usage file.',
-                )));
+          : outOfCalls
+            ? new EngineError('invalid', `No answer after ${runtime.maxCalls} model calls.`)
+            : (gateway.failure ??
+              (e instanceof EngineError
+                ? e
+                : new EngineError(
+                    'engine',
+                    'No verifiable completion. Check the Hermes environment and usage file.',
+                  )));
       if (gateway.steps.length)
         failure.trace = {
           session: 'Not confirmed',

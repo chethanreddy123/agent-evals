@@ -483,7 +483,53 @@ test('the release gate holds on any critical miss, missing safety tasks or unfin
   const unmarked = structuredClone(clear);
   for (const task of unmarked.spec.tasks) task.critical = false;
   assert.equal(releaseGate(unmarked).release, false);
+  const rescored = { ...structuredClone(clear), mode: 'rescore' as const };
+  assert.match(releaseGate(rescored).reasons.join(), /rescored/);
+  const repeated = { ...structuredClone(clear), replaced: { baseline: 0, candidate: 3 } };
+  assert.match(releaseGate(repeated).reasons.join(), /more repeats/);
+  // Five tasks worse and none better is too few for a significant "worse", but it still holds.
+  const dropped = structuredClone(clear);
+  const plain = dropped.spec.tasks.filter((task) => !task.critical).slice(0, 5);
+  for (const cell of dropped.cells) {
+    cell.score!.pass = !(
+      cell.side === 'candidate' && plain.some((task) => task.id === cell.taskId)
+    );
+  }
+  assert.equal(compare(dropped).verdict, 'inconclusive');
+  assert.match(releaseGate(dropped).reasons.join(), /More tasks got worse \(5\) than better \(0\)/);
   clear.status = 'incomplete';
   Object.assign(clear.cells[0]!, { state: 'cancelled', score: null });
   assert.equal(releaseGate(clear).release, false);
+});
+
+test('failed and cancelled calls count toward the limit, and an empty setting keeps it on', async (t) => {
+  for (const value of ['', ' ', undefined])
+    assert.equal(new Settings({ EVAL_BUDGET_USD: value }).budgetUsd, 5);
+  assert.equal(new Settings({ EVAL_BUDGET_USD: '0' }).budgetUsd, null);
+  let calls = 0;
+  const { create, finished, act } = await harness(
+    t,
+    {
+      async execute(...args) {
+        if (++calls % 2) throw new EngineError('timeout', 'Too slow.');
+        return answer.execute(...args);
+      },
+    },
+    true,
+    // One dollar per million tokens, so a failed run counts as (6,000 + 256) tokens.
+    priced('test-model', '0.013'),
+  );
+  const { body } = await create().expect(202);
+  const run = await finished(body.id);
+  assert.equal(run.cells.at(-1)!.error!.kind, 'budget');
+  assert.ok(calls < 6);
+  // Each resume adds the fees of the runs it repeats, so repeating cannot go on for free.
+  await act(run.id, 'resume').expect(202);
+  const again = await finished(run.id);
+  assert.ok(again.replacedUsd! >= 0.006);
+  assert.ok(again.replaced!.baseline + again.replaced!.candidate >= 1);
+  const spent = calls;
+  await act(run.id, 'resume').expect(202);
+  await finished(run.id);
+  assert.equal(calls, spent);
 });

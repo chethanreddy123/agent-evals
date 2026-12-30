@@ -113,7 +113,7 @@ function trustedOnly(port: number, shared: Shared | null) {
     const openingPage =
       shared &&
       req.method === 'GET' &&
-      !req.path.startsWith('/api') &&
+      !req.path.toLowerCase().startsWith('/api') &&
       req.headers['sec-fetch-mode'] === 'navigate';
     const allowed =
       host &&
@@ -128,7 +128,7 @@ function trustedOnly(port: number, shared: Shared | null) {
       return;
     }
     if (shared && allowed) {
-      const user = req.headers['x-forwarded-email'] ?? req.headers['x-forwarded-user'];
+      const user = req.headers['x-forwarded-email'];
       if (typeof user === 'string') res.locals.user = user.slice(0, 200);
     }
     if (!['GET', 'HEAD', 'POST'].includes(req.method)) {

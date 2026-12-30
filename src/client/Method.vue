@@ -36,7 +36,7 @@ defineEmits<{ close: [] }>();
         </p>
       </section>
       <section class="chunk">
-        <h3>How large is the change?</h3>
+        <h3>Size of the change</h3>
         <p>
           Change is measured in percentage points. On the chart, the small vertical line is zero.
           The dot is the measured change.
@@ -59,7 +59,7 @@ defineEmits<{ close: [] }>();
         </p>
       </section>
       <section class="chunk">
-        <h3>How consistent is the direction?</h3>
+        <h3>Consistency</h3>
         <p v-if="s.p !== null">
           The candidate led on {{ s.gains }} {{ s.gains === 1 ? 'task' : 'tasks' }} and the baseline
           led on {{ s.losses }}. A two-sided exact sign test gives
@@ -73,7 +73,7 @@ defineEmits<{ close: [] }>();
         </p>
       </section>
       <section class="chunk">
-        <h3>Would you ship it?</h3>
+        <h3>Release rule</h3>
         <p>
           We call a direction only when p is below 0.05 and the entire interval is on the same side
           of zero. An observed tie cannot establish equivalence. Any critical miss in the candidate

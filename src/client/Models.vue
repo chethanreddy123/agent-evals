@@ -3,27 +3,12 @@ import { computed } from 'vue';
 import { ArrowRight, ChevronRight, Cpu, Scale } from '@lucide/vue';
 import type { ListEntry, Summary } from '../shared/contract.js';
 import { sides } from '../shared/contract.js';
-import { answers, rate, time } from './ui.js';
-import zai from './logos/zai.svg?inline';
-import gemini from './logos/gemini.svg?inline';
-import qwen from './logos/qwen.svg?inline';
+import { answers, factorName, rate, time } from './ui.js';
+import { known } from './models.js';
 
 const props = defineProps<{ entries: ListEntry[] }>();
 defineEmits<{ open: [id: string] }>();
 type Finished = ListEntry & { summary: Summary };
-const known: Record<string, { name: string; maker: string; logo: string; local?: boolean }> = {
-  'glm-5.4': { name: 'GLM 5.4', maker: 'Z.ai', logo: zai },
-  'glm-5.3': { name: 'GLM 5.3', maker: 'Z.ai', logo: zai },
-  'gemini-4-hydrogen': { name: 'Gemini 4 Hydrogen', maker: 'Google', logo: gemini },
-  'gemini-3.8-flash': { name: 'Gemini 3.8 Flash', maker: 'Google', logo: gemini },
-  'Qwen3-4B-Instruct-2507-4bit': {
-    name: 'Qwen3 4B',
-    maker: 'Alibaba Cloud',
-    logo: qwen,
-    local: true,
-  },
-};
-const factorName = { model: 'Model', skill: 'Skill', memory: 'Memory', tools: 'Tools' };
 const factors = ['skill', 'model', 'memory', 'tools'];
 const first = (e: Finished) => factors.indexOf(e.summary.factors[0] ?? 'tools');
 const recorded = computed(() =>
@@ -58,7 +43,7 @@ const fee = (n: number | null) => (n === null ? 'Unpriced' : n === 0 ? '$0' : '$
 </script>
 <template>
   <div class="overview-intro">
-    <h1>Models we tested</h1>
+    <h1>Models</h1>
     <p>
       Same tasks, same skill, {{ models.length }} models.
       <template v-if="tested.length"
@@ -91,7 +76,7 @@ const fee = (n: number | null) => (n === null ? 'Unpriced' : n === 0 ? '$0' : '$
         </div>
         <dl>
           <div>
-            <dt>Is it better?</dt>
+            <dt>Verdict</dt>
             <dd>
               <span class="tag" :class="answers[m.skill.summary.verdict].tone">{{
                 answers[m.skill.summary.verdict].title
