@@ -24,7 +24,10 @@ function bundledClient() {
 
 // This is the production reader. Keep user data out of executable code, block
 // network connections and include only the requested experiments in the file.
-export function offlineReport(input: Experiment | Experiment[]) {
+export function offlineReport(
+  input: Experiment | Experiment[],
+  title = 'Agent Evals · Offline report',
+) {
   const runs = [input].flat();
   if (!runs.length || runs.some((run) => run.status !== 'complete')) {
     throw new ConflictException('Only completed experiments can be exported as HTML.');
@@ -38,7 +41,7 @@ export function offlineReport(input: Experiment | Experiment[]) {
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Evals · Offline report</title>
+<title>${title}</title>
 <link rel="icon" href="data:,">
 <style>${css}</style></head>
 <body>

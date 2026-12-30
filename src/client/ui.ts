@@ -113,6 +113,12 @@ export const api = {
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
       body: JSON.stringify(request),
     }),
+  resume: (id: string) =>
+    json<Experiment>('experiments/' + encodeURIComponent(id) + '/resume', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }),
   cancel: (id: string) =>
     json<Experiment>('experiments/' + encodeURIComponent(id) + '/cancel', {
       method: 'POST',

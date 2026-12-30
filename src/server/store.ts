@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { Cell, Experiment, ListEntry, Summary } from '../shared/contract.js';
-import { pairRows, summarize } from '../shared/analysis.js';
+import { unfinishedCells } from '../shared/contract.js';
+import { chargedCost, pairRows, summarize } from '../shared/analysis.js';
 import { digest, now, verifyRecording } from './protocol.js';
 
 interface RecordRow {
@@ -27,6 +28,8 @@ export function recordedEvidence(root = 'evidence'): string[] {
       .map((name) => join(studies, name)),
   ];
 }
+/** Raise this when the tables change, and migrate older data in the constructor. */
+const SCHEMA = 1;
 type Header = Omit<Experiment, 'cells'>;
 function summary(run: Experiment) {
   if (run.status !== 'complete') return null;
@@ -61,8 +64,11 @@ export class Store {
     }
     this.db = new DatabaseSync(join(dir, 'runs.sqlite'));
     try {
+      const version = Number(this.db.prepare('PRAGMA user_version').get()!.user_version);
+      if (version > SCHEMA)
+        throw Error('This data was written by a newer version of Agent Evals. Upgrade the app.');
       this.db
-        .exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;
+        .exec(`PRAGMA user_version=${SCHEMA}; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;
     CREATE TABLE IF NOT EXISTS experiments(
      id TEXT PRIMARY KEY, request_key TEXT UNIQUE, request_hash TEXT NOT NULL,
      header TEXT NOT NULL, sample INTEGER NOT NULL, finished INTEGER NOT NULL,
@@ -211,16 +217,46 @@ export class Store {
       return true;
     });
   }
-  interrupt(id: string, reason: 'interrupted' | 'cancelled' | 'unavailable') {
+  /** Puts unfinished runs back in the plan. Graded answers stay exactly as they were. */
+  resume(id: string) {
+    return this.transaction(() => {
+      const run = this.read(id);
+      const changed = unfinishedCells(run);
+      if (!changed.length) throw new ConflictException('There is nothing left to resume.');
+      run.replacedUsd =
+        (run.replacedUsd ?? 0) + changed.reduce((sum, c) => sum + chargedCost(run, c), 0);
+      for (const c of changed)
+        Object.assign(c, {
+          state: 'queued',
+          startedAt: null,
+          latencyMs: null,
+          answer: null,
+          score: null,
+          error: null,
+          trace: null,
+        } satisfies Partial<Cell>);
+      run.status = 'queued';
+      run.endedAt = null;
+      run.resumedAt = [...(run.resumedAt ?? []), now()];
+      this.save(run, changed);
+      return run;
+    });
+  }
+  /** Throws if the database cannot be read. */
+  ping() {
+    this.db.prepare('SELECT 1').get();
+  }
+  interrupt(id: string, reason: 'interrupted' | 'cancelled' | 'unavailable' | 'budget') {
     return this.transaction(() => {
       const run = this.read(id);
       if (run.status !== 'queued' && run.status !== 'running') return run;
       const changed = run.cells.filter((c) => c.state === 'queued' || c.state === 'running');
       const messages = {
-        interrupted: 'The worker stopped. This run was not retried.',
+        interrupted: 'The server stopped before this run finished.',
         cancelled: 'Cancelled by the operator.',
         unavailable:
           'Stopped after consecutive engine errors. Check the model server before retrying.',
+        budget: 'Stopped at the spending limit. Raise EVAL_BUDGET_USD to continue.',
       };
       for (const c of changed) {
         c.state = reason === 'interrupted' && c.state === 'running' ? 'error' : 'cancelled';

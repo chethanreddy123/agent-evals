@@ -144,6 +144,9 @@ const ids = computed(() => props.run.spec.tasks.map((t) => t.id));
           >Temperature {{ run.runtime.temperature }} · {{ run.runtime.maxTokens }} tokens per call ·
           up to {{ run.runtime.maxCalls }} calls</b
         >
+        <template v-if="run.resumedAt?.length"
+          ><span>Resumed</span><b>{{ run.resumedAt.map(dateText).join(', ') }}</b></template
+        >
         <span>Protocol</span><b>{{ run.runtime.protocol }} · {{ run.runtime.grader }}</b>
         <template v-for="m in usedModels" :key="m.id"
           ><span>Model revision</span><code>{{ m.revision }}</code></template

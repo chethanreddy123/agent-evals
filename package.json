@@ -20,13 +20,17 @@
     "format": "prettier --write \"src/**/*.{vue,css,ts}\" \"scripts/*.mts\" test package.json vite.config.ts playwright.config.ts",
     "format:check": "prettier --check \"src/**/*.{vue,css,ts}\" \"scripts/*.mts\" test package.json vite.config.ts playwright.config.ts",
     "verify": "npm run check && npm test && npm run build && npm run format:check",
-    "serve": "node dist/src/server/main.js",
+    "serve": "node dist/scripts/serve.mjs",
+    "gate": "node dist/scripts/gate.mjs",
+    "backup": "node dist/scripts/backup.mjs",
     "experiment": "node dist/scripts/experiment.mjs",
     "evidence": "npm run build:server && node dist/scripts/verify.mjs",
     "report": "npm run build && node dist/scripts/report.mjs",
+    "site": "npm run build && node dist/scripts/report.mjs --site",
     "test:hermes": "npm run build:server && TEST_HERMES=1 node --test dist/test/hermes-contract.test.js"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
     "@nestjs/common": "11.2.15",
     "@nestjs/core": "11.2.15",
     "@nestjs/platform-express": "11.2.15",
@@ -37,7 +41,6 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@fontsource-variable/geist": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.2",
     "@lucide/vue": "1.96.0",
     "@playwright/test": "1.66.1",

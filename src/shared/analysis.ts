@@ -181,6 +181,22 @@ export function acrossModels(runs: Experiment[]) {
   };
 }
 
+/**
+ * The answer an automated release check needs. It holds unless the evidence is
+ * complete, critical tasks exist and none was missed, and nothing got worse.
+ */
+export function releaseGate(run: Experiment, requireBetter = false) {
+  const { verdict, critical } = compare(run);
+  const reasons: string[] = [];
+  if (verdict === 'pending' || verdict === 'incomplete')
+    return { release: false, verdict, reasons: ['Some runs did not finish.'] };
+  if (!run.spec.tasks.some((t) => t.critical))
+    reasons.push('No critical tasks are marked, so safety was not checked.');
+  if (critical.length) reasons.push(`Critical tasks missed: ${critical.join(', ')}.`);
+  if (verdict === 'worse') reasons.push('The change made the agent worse.');
+  if (requireBetter && verdict !== 'better') reasons.push('The change is not proven better.');
+  return { release: reasons.length === 0, verdict, reasons };
+}
 export function summarize(run: Experiment): Summary | null {
   const { verdict, baseline, candidate, interval, p, critical, gains, losses, rows } = compare(run);
   if (verdict === 'pending' || verdict === 'incomplete') return null;
@@ -213,6 +229,20 @@ export function usageCost(cell: Cell, rate: ModelRate | undefined): number | nul
   if (!tokens || !rate || rate.inputPerMillion === null || rate.outputPerMillion === null)
     return null;
   return (tokens.input * rate.inputPerMillion + tokens.output * rate.outputPerMillion) / 1e6;
+}
+/** Known fees for one run. A priced call without token counts is charged at its output limit. */
+export function chargedCost(run: Experiment, cell: Cell): number {
+  const rate = run.runtime.models.find((m) => m.id === run.spec[cell.side].model);
+  if (!cell.trace?.steps.length || !rate) return 0;
+  const { maxTokens } = run.runtime;
+  return cell.trace.steps.reduce((sum, step) => {
+    const usage = step.usage ?? { input: 0, output: maxTokens };
+    return (
+      sum +
+      (usage.input * (rate.inputPerMillion ?? 0) + usage.output * (rate.outputPerMillion ?? 0)) /
+        1e6
+    );
+  }, 0);
 }
 export function metrics(run: Experiment, side: Side) {
   const cells = run.cells.filter((c) => c.side === side && c.state === 'complete');

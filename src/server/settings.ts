@@ -64,13 +64,41 @@ function commandPath(value: string) {
 }
 export const readSpec = (path: string) => specSchema.parse(JSON.parse(readFileSync(path, 'utf8')));
 
+/** How the app is reached when it is shared through a company sign-in proxy. */
+export interface Shared {
+  host: string;
+  origin: string;
+  secret: string;
+}
+function sharedAccess(env: NodeJS.ProcessEnv, bind: string): Shared | null {
+  const { EVAL_PUBLIC_URL: address, EVAL_PROXY_SECRET: secret } = env;
+  if (!address && !secret) {
+    // This app has no login of its own, so it must never face a network unprotected.
+    if (bind !== '127.0.0.1')
+      throw Error('EVAL_BIND needs EVAL_PUBLIC_URL and EVAL_PROXY_SECRET. See docs/operations.md.');
+    return null;
+  }
+  if (!address || !secret) throw Error('Set EVAL_PUBLIC_URL and EVAL_PROXY_SECRET together.');
+  const url = z.url().parse(address);
+  const { protocol, host, origin, pathname, search, hash, username } = new URL(url);
+  if (protocol !== 'https:' || pathname !== '/' || search || hash || username)
+    throw Error('EVAL_PUBLIC_URL must look like https://evals.example.com.');
+  if (!/^[\x21-\x7e]{32,256}$/.test(secret))
+    throw Error('EVAL_PROXY_SECRET must have 32 to 256 characters without spaces.');
+  return { host, origin, secret };
+}
+
 export class Settings {
   readonly port: number;
+  readonly bind: string;
+  readonly shared: Shared | null;
   readonly data: string;
   readonly hermes: string | null;
   readonly backend: Backend | null;
   readonly sample = readSpec('sample/appointments.json');
   readonly runtime: Runtime;
+  /** Most an experiment may spend on model fees, in USD. 0 turns the limit off. */
+  readonly budgetUsd: number | null;
   constructor(env: NodeJS.ProcessEnv = process.env) {
     this.port = z.coerce
       .number()
@@ -78,6 +106,8 @@ export class Settings {
       .min(1024)
       .max(65535)
       .parse(env.EVAL_PORT ?? 4321);
+    this.bind = z.union([z.ipv4(), z.ipv6()]).parse(env.EVAL_BIND || '127.0.0.1');
+    this.shared = sharedAccess(env, this.bind);
     this.data = resolve(env.EVAL_DATA ?? '.local/data');
     this.hermes = commandPath(env.HERMES_BIN || 'hermes');
     this.backend = env.EVAL_BACKEND ? backendSchema.parse(JSON.parse(env.EVAL_BACKEND)) : null;
@@ -88,6 +118,12 @@ export class Settings {
           this.sample[side].model = first;
       }
     }
+    this.budgetUsd =
+      z.coerce
+        .number()
+        .min(0)
+        .max(10000)
+        .parse(env.EVAL_BUDGET_USD ?? 5) || null;
     this.runtime = {
       engine: env.EVAL_ENGINE || 'Hermes Agent CLI · one-shot',
       endpoint: this.backend?.name ?? 'No inference endpoint',
@@ -125,6 +161,7 @@ export class Settings {
       enabledModels,
       ready: enabledModels.length > 0,
       runtime: this.runtime,
+      budgetUsd: this.budgetUsd,
     });
     if (!this.backend)
       return status(

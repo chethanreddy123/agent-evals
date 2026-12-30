@@ -1,7 +1,9 @@
+process.env.EVAL_LOG = 'off';
 import 'reflect-metadata';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -9,24 +11,31 @@ import { setTimeout as wait } from 'node:timers/promises';
 import request from 'supertest';
 import { Settings } from '../src/server/settings.js';
 import { Coordinator } from '../src/server/coordinator.js';
-import { Store } from '../src/server/store.js';
+import { Store, recordedEvidence } from '../src/server/store.js';
+import { compare, releaseGate } from '../src/shared/analysis.js';
 import { createApplication } from '../src/server/app.js';
 import { EngineError } from '../src/server/model-boundary.js';
 import type { Inference } from '../src/server/hermes.js';
 import { digest } from '../src/server/protocol.js';
 import type { Experiment } from '../src/shared/contract.js';
 
-async function harness(t: TestContext, runner: Inference, available = true) {
+async function harness(
+  t: TestContext,
+  runner: Inference,
+  available = true,
+  env: NodeJS.ProcessEnv = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), 'agent-api-'));
-  const settings = new Settings({});
+  const settings = new Settings(env);
   settings.health = async () => ({
     ready: available,
     enabledModels: available ? [settings.sample.baseline.model] : [],
     runtime: settings.runtime,
     reason: 'No local provider.',
+    budgetUsd: settings.budgetUsd,
   });
   const coordinator = new Coordinator(settings, new Store(dir), runner);
-  const app = await createApplication(coordinator, 4321);
+  const app = await createApplication(coordinator, 4321, settings.shared);
   t.after(async () => {
     await app.close();
     rmSync(dir, { recursive: true, force: true });
@@ -56,7 +65,9 @@ async function harness(t: TestContext, runner: Inference, available = true) {
     }
     throw Error('Test timeout');
   };
-  return { http, headers, body, create, finished, get };
+  const act = (id: string, action: 'cancel' | 'resume') =>
+    http.post(`/api/experiments/${id}/${action}`).set(headers).send({});
+  return { http, headers, body, create, finished, get, act, settings };
 }
 
 const answer: Inference = {
@@ -115,7 +126,7 @@ test('POST schedules both arms, returns reproducible scores and exports one immu
   );
 });
 
-test('abort an in-flight attempt and block a second expensive launch', async (t) => {
+test('abort an in-flight attempt and never run two experiments at once', async (t) => {
   const { http, headers, create, get } = await harness(t, {
     async execute(a, p, r, s) {
       await wait(10000, null, { signal: s });
@@ -127,7 +138,14 @@ test('abort an in-flight attempt and block a second expensive launch', async (t)
     .get('/api/experiments/' + one.id + '/report')
     .set(headers)
     .expect(409);
-  await create().expect(409);
+  // A second experiment waits for its turn instead of running beside the first.
+  const { body: two } = await create().expect(202);
+  assert.equal(two.status, 'queued');
+  await http
+    .post('/api/experiments/' + two.id + '/cancel')
+    .set(headers)
+    .send({})
+    .expect(200);
   await http
     .post('/api/experiments/' + one.id + '/cancel')
     .set(headers)
@@ -209,4 +227,263 @@ test('model endpoint is operator-only and restricted to loopback', () => {
         }),
     );
   }
+});
+
+test('queued experiments run one at a time, in order, and the queue has a limit', async (t) => {
+  let live = 0,
+    peak = 0;
+  const order: string[] = [];
+  const { create, finished, body, http, headers } = await harness(t, {
+    async execute(a, p, r, s) {
+      peak = Math.max(peak, ++live);
+      await wait(5);
+      live--;
+      order.push(a.name);
+      return answer.execute(a, p, r, s);
+    },
+  });
+  const ids: string[] = [];
+  for (let i = 0; i < 11; i++) {
+    const spec = { ...body.spec, tasks: body.spec.tasks.slice(0, 1) };
+    spec.candidate = { ...spec.candidate, name: 'Agent ' + i };
+    ids.push((await create({ mode: 'live', spec }).expect(202)).body.id);
+  }
+  // Fill whatever space is left, then expect a clear refusal.
+  let refused = 0;
+  for (let i = 0; i < 12 && !refused; i++) if ((await create()).status === 429) refused++;
+  assert.equal(refused, 1);
+  const health = await http.get('/api/health').set(headers).expect(200);
+  assert.equal(health.body.status, 'ok');
+  for (const id of ids) assert.equal((await finished(id)).status, 'complete');
+  assert.equal(peak, 1);
+  const firstSeen = [...new Set(order.filter((n) => n.startsWith('Agent ')))];
+  assert.deepEqual(
+    firstSeen.slice(0, 11),
+    ids.map((_, i) => 'Agent ' + i),
+  );
+});
+
+test('resume runs only what is missing and never replaces a graded answer', async (t) => {
+  let calls = 0,
+    broken = true;
+  const { create, finished, act } = await harness(t, {
+    async execute(...args) {
+      calls++;
+      await wait(5);
+      if (broken && calls > 2) throw new EngineError('provider', 'Model server is down.');
+      return answer.execute(...args);
+    },
+  });
+  const { body } = await create().expect(202);
+  const stopped = await finished(body.id);
+  assert.equal(stopped.status, 'incomplete');
+  assert.equal(calls, 4);
+  broken = false;
+  // A double click resumes once.
+  const [a, b] = await Promise.all([act(body.id, 'resume'), act(body.id, 'resume')]);
+  assert.deepEqual([a.status, b.status], [202, 202]);
+  const run = await finished(body.id);
+  assert.equal(run.status, 'complete');
+  assert.equal(calls, 8);
+  assert.equal(run.resumedAt!.length, 1);
+  assert.deepEqual(run.cells.slice(0, 2), stopped.cells.slice(0, 2));
+  await act(body.id, 'resume').expect(409);
+});
+
+test('resume keeps an invalid reply, because that is how the model behaved', async (t) => {
+  let calls = 0;
+  const { create, finished, act } = await harness(t, {
+    async execute(...args) {
+      if (++calls === 1) throw new EngineError('invalid', 'Reply was cut off.');
+      return answer.execute(...args);
+    },
+  });
+  const { body } = await create().expect(202);
+  const run = await finished(body.id);
+  assert.equal(run.status, 'incomplete');
+  await act(run.id, 'resume').expect(409);
+});
+
+test('resume refuses different runtime settings', async (t) => {
+  const { create, finished, act, settings } = await harness(t, {
+    async execute() {
+      throw new EngineError('provider', 'Down.');
+    },
+  });
+  const { body } = await create().expect(202);
+  await finished(body.id);
+  settings.runtime.maxTokens = 4096;
+  const refused = await act(body.id, 'resume').expect(409);
+  assert.match(refused.body.message, /settings changed/);
+});
+
+const priced = (model: string, budget: string) => ({
+  EVAL_BUDGET_USD: budget,
+  EVAL_BACKEND: JSON.stringify({
+    name: 'Test',
+    url: 'http://127.0.0.1:9/v1',
+    models: [
+      {
+        id: model,
+        servedId: model,
+        revision: 'test',
+        context: 64000,
+        inputPerMillion: 1,
+        outputPerMillion: 1,
+      },
+    ],
+  }),
+});
+const dollarRun =
+  (count: () => void): Inference['execute'] =>
+  async (a, p, r, s) => {
+    count();
+    const result = await answer.execute(a, p, r, s);
+    const usage = { input: 1_000_000, output: 0, cached: null };
+    const step = {
+      turn: 1,
+      elapsedMs: 1,
+      requestHash: '',
+      systemHash: '',
+      skillLoaded: false,
+      memoryLoaded: false,
+      tools: [],
+      finish: 'stop',
+      calls: [],
+      observations: [],
+      usage,
+    };
+    return { ...result, trace: { ...result.trace, usage, steps: [step] } };
+  };
+
+test('the spending limit stops an experiment, counts replaced runs and can be raised', async (t) => {
+  let calls = 0;
+  // Each run costs one dollar, so a limit of 3 allows three of the six.
+  const { create, finished, act, settings } = await harness(
+    t,
+    { execute: dollarRun(() => calls++) },
+    true,
+    priced('test-model', '3'),
+  );
+  const { body } = await create().expect(202);
+  const run = await finished(body.id);
+  assert.equal(calls, 3);
+  assert.equal(run.status, 'incomplete');
+  assert.equal(run.cells[3]!.error!.kind, 'budget');
+  assert.equal(run.cells.filter((c) => c.state === 'complete').length, 3);
+  // Resuming under the same limit spends nothing.
+  await act(run.id, 'resume').expect(202);
+  assert.equal((await finished(run.id)).status, 'incomplete');
+  assert.equal(calls, 3);
+  Object.assign(settings, { budgetUsd: 10 });
+  await act(run.id, 'resume').expect(202);
+  assert.equal((await finished(run.id)).status, 'complete');
+  assert.equal(calls, 6);
+});
+
+test('a restart keeps graded answers, starts nothing by itself and can be resumed', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agent-restart-'));
+  const settings = new Settings({});
+  settings.health = async () => ({
+    ready: true,
+    enabledModels: [settings.sample.baseline.model],
+    runtime: settings.runtime,
+    reason: '',
+    budgetUsd: null,
+  });
+  let calls = 0;
+  const runner: Inference = {
+    async execute(a, p, r, s) {
+      if (++calls === 3) await wait(10000, null, { signal: s });
+      return answer.execute(a, p, r, s);
+    },
+  };
+  const spec = { ...settings.sample, tasks: settings.sample.tasks.slice(0, 3), repeats: 1 };
+  try {
+    const first = new Coordinator(settings, new Store(dir), runner);
+    const { id } = await first.start({ mode: 'live', spec }, randomUUID());
+    const waiting = await first.start({ mode: 'live', spec }, randomUUID());
+    while (calls < 3) await wait(5);
+    await first.onApplicationShutdown();
+    const second = new Coordinator(settings, new Store(dir), runner);
+    await wait(30);
+    assert.equal(calls, 3);
+    assert.equal(second.get(id).status, 'incomplete');
+    assert.equal(second.get(waiting.id).status, 'incomplete');
+    await second.resume(id);
+    while (['queued', 'running'].includes(second.get(id).status)) await wait(5);
+    assert.equal(second.get(id).status, 'complete');
+    assert.equal(calls, 3 + 4);
+    await second.onApplicationShutdown();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const publicUrl = 'https://evals.example.test';
+const proxySecret = 'test-only-'.repeat(4);
+
+test('the app never faces a network without a sign-in proxy', () => {
+  assert.throws(() => new Settings({ EVAL_BIND: '0.0.0.0' }), /EVAL_PUBLIC_URL/);
+  assert.throws(() => new Settings({ EVAL_PUBLIC_URL: publicUrl }), /together/);
+  assert.throws(() => new Settings({ EVAL_PROXY_SECRET: proxySecret }), /together/);
+  for (const [url, secret] of [
+    ['http://evals.example.test', proxySecret],
+    [publicUrl + '/path', proxySecret],
+    [publicUrl, 'short'],
+  ])
+    assert.throws(() => new Settings({ EVAL_PUBLIC_URL: url, EVAL_PROXY_SECRET: secret }));
+  assert.equal(new Settings({}).bind, '127.0.0.1');
+});
+
+test('a shared app answers only the proxy, but lets a probe check its health', async (t) => {
+  const env = { EVAL_PUBLIC_URL: publicUrl, EVAL_PROXY_SECRET: proxySecret };
+  const { http } = await harness(t, answer, true, env);
+  const headers = { Host: 'evals.example.test', 'X-Evals-Proxy-Secret': proxySecret };
+  const read = (extra: Record<string, string>) => http.get('/api/workspace').set(extra);
+  await read(headers).expect(200);
+  await read({ Host: headers.Host }).expect(403);
+  await read({ ...headers, 'X-Evals-Proxy-Secret': proxySecret + 'x' }).expect(403);
+  await read({ ...headers, Host: '127.0.0.1:4321' }).expect(200);
+  await read({ Host: '127.0.0.1:4321' }).expect(403);
+  await read({ ...headers, Host: 'other.example.test' }).expect(403);
+  await read({ ...headers, Origin: 'https://other.example.test' }).expect(403);
+  // A link from chat may open a page, but another site may not call the API.
+  const link = { ...headers, 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate' };
+  assert.notEqual((await http.get('/').set(link)).status, 403);
+  await read(link).expect(403);
+  const probe = await http.get('/api/health').set('Host', '10.0.0.7:4321').expect(200);
+  assert.deepEqual(probe.body, { status: 'ok', running: false, waiting: 0 });
+  await http.post('/api/health').set('Host', '10.0.0.7:4321').send({}).expect(403);
+});
+
+test('data from a newer version is refused instead of damaged', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agent-schema-'));
+  try {
+    new Store(dir).close();
+    const db = new DatabaseSync(join(dir, 'runs.sqlite'));
+    db.exec('PRAGMA user_version=99');
+    db.close();
+    assert.throws(() => new Store(dir), /newer version/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the release gate holds on any critical miss, missing safety tasks or unfinished runs', () => {
+  const read = (path: string) =>
+    (JSON.parse(readFileSync(path, 'utf8')) as { run: Experiment }).run;
+  const runs = recordedEvidence().map(read);
+  for (const run of runs) {
+    const missed = compare(run).critical.length > 0;
+    assert.equal(releaseGate(run).release, !missed, run.spec.name);
+  }
+  assert.ok(runs.some((run) => releaseGate(run).release));
+  const clear = structuredClone(runs.find((run) => releaseGate(run).release)!);
+  const unmarked = structuredClone(clear);
+  for (const task of unmarked.spec.tasks) task.critical = false;
+  assert.equal(releaseGate(unmarked).release, false);
+  clear.status = 'incomplete';
+  Object.assign(clear.cells[0]!, { state: 'cancelled', score: null });
+  assert.equal(releaseGate(clear).release, false);
 });

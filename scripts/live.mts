@@ -79,8 +79,8 @@ function portTaken(port: number) {
   });
 }
 export function prepareHermes() {
-  mkdirSync(root, { recursive: true });
   if (!process.env.HERMES_BIN) {
+    mkdirSync(root, { recursive: true });
     process.env.HERMES_BIN = hermes();
     process.env.EVAL_ENGINE = 'Hermes Agent 0.21.1 · 6e07eb48';
   }
@@ -101,6 +101,7 @@ export async function launch() {
     'Preparing isolated Hermes and MLX runtimes. Initial model download is about 2.3 GB.',
   );
   prepareHermes();
+  mkdirSync(root, { recursive: true });
   const server =
     process.env.MLX_BIN ||
     install('mlx-0.32.2', '3.12', 'mlx_lm.server', ['mlx-lm==0.32.2', 'mlx==0.33.0']);

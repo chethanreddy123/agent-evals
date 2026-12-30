@@ -93,7 +93,11 @@ const scale = computed(() => {
     <button v-for="e in running" :key="e.id" class="card running" @click="$emit('open', e.id)">
       <span class="between"
         ><b>{{ e.name }}</b
-        ><span class="muted">{{ e.finished }} of {{ e.total }} runs finished</span></span
+        ><span class="muted">{{
+          e.status === 'queued' && !e.finished
+            ? 'Waiting for its turn'
+            : `${e.finished} of ${e.total} runs finished`
+        }}</span></span
       >
       <progress :aria-label="e.name + ' progress'" :value="e.finished" :max="e.total" />
     </button>

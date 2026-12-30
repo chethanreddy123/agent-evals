@@ -6,6 +6,7 @@ import {
   Body,
   Headers,
   Param,
+  Req,
   Res,
   HttpCode,
   Module,
@@ -15,15 +16,21 @@ import {
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import express, { type Request, type Response, type NextFunction } from 'express';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
 import { uniqueJson } from '../shared/json.js';
 import { digest } from './protocol.js';
 import { Coordinator } from './coordinator.js';
 import { offlineReport } from './report.js';
+import { log } from './log.js';
+import type { Shared } from './settings.js';
 
 @Controller('api')
 class ExperimentsController {
   constructor(private readonly coordinator: Coordinator) {}
+  @Get('health') health() {
+    return this.coordinator.health();
+  }
   @Get('workspace') workspace() {
     return this.coordinator.library();
   }
@@ -32,13 +39,28 @@ class ExperimentsController {
   }
   @Post('experiments')
   @HttpCode(202)
-  create(@Body() input: unknown, @Headers('idempotency-key') key?: string) {
-    return this.coordinator.start(input, key);
+  async create(
+    @Body() input: unknown,
+    @Req() req: Request,
+    @Headers('idempotency-key') key?: string,
+  ) {
+    const run = await this.coordinator.start(input, key);
+    audit(req, 'start', run.id);
+    return run;
   }
   @Post('experiments/:id/cancel')
   @HttpCode(200)
-  cancel(@Param('id', ParseUUIDPipe) id: string) {
-    return this.coordinator.cancel(id);
+  cancel(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    const run = this.coordinator.cancel(id);
+    audit(req, 'cancel', id);
+    return run;
+  }
+  @Post('experiments/:id/resume')
+  @HttpCode(202)
+  async resume(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    const run = await this.coordinator.resume(id);
+    audit(req, 'resume', id);
+    return run;
   }
   @Get('experiments/:id/export')
   export(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
@@ -64,18 +86,50 @@ class Application {
   }
 }
 
-function localOnly(port: number) {
-  const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+const HEALTH = '/api/health';
+/** Records who changed what. The user comes from the sign-in proxy, or is null on a laptop. */
+function audit(req: Request, action: string, experiment: string) {
+  log('audit', { action, experiment, user: (req.res?.locals.user as string | undefined) ?? null });
+}
+function sameSecret(given: string | string[] | undefined, expected: string) {
+  const hash = (value: string) => createHash('sha256').update(value).digest();
+  return typeof given === 'string' && timingSafeEqual(hash(given), hash(expected));
+}
+/**
+ * On a laptop, only pages served from this computer may call the app. When it is
+ * shared, only the sign-in proxy may, and it proves itself with a secret header.
+ */
+function trustedOnly(port: number, shared: Shared | null) {
+  const origins = new Map(
+    [`127.0.0.1:${port}`, `localhost:${port}`].map((host) => [host, 'http://' + host]),
+  );
+  // The release gate still calls the local address, with the secret.
+  if (shared) origins.set(shared.host, shared.origin);
   return (req: Request, res: Response, next: NextFunction) => {
     const { host, origin } = req.headers;
-    if (
-      !host ||
-      !hosts.has(host) ||
-      (origin && origin !== 'http://' + host) ||
-      req.headers['sec-fetch-site'] === 'cross-site'
-    ) {
-      res.status(403).json({ message: 'Local requests only.' });
+    // Container probes cannot sign in. This reply holds no experiment data.
+    const probe = req.method === 'GET' && req.path === HEALTH;
+    // A shared link opened from chat arrives as a cross-site page load.
+    const openingPage =
+      shared &&
+      req.method === 'GET' &&
+      !req.path.startsWith('/api') &&
+      req.headers['sec-fetch-mode'] === 'navigate';
+    const allowed =
+      host &&
+      origins.has(host) &&
+      (!origin || origin === origins.get(host)) &&
+      (req.headers['sec-fetch-site'] !== 'cross-site' || openingPage) &&
+      (!shared || sameSecret(req.headers['x-evals-proxy-secret'], shared.secret));
+    if (!allowed && !probe) {
+      res.status(403).json({
+        message: shared ? 'Open this app through its sign-in page.' : 'Local requests only.',
+      });
       return;
+    }
+    if (shared && allowed) {
+      const user = req.headers['x-forwarded-email'] ?? req.headers['x-forwarded-user'];
+      if (typeof user === 'string') res.locals.user = user.slice(0, 200);
     }
     if (!['GET', 'HEAD', 'POST'].includes(req.method)) {
       res.status(405).json({ message: 'Method not allowed.' });
@@ -97,7 +151,11 @@ function localOnly(port: number) {
   };
 }
 
-export async function createApplication(coordinator: Coordinator, port: number) {
+export async function createApplication(
+  coordinator: Coordinator,
+  port: number,
+  shared: Shared | null = null,
+) {
   const app = await NestFactory.create<NestExpressApplication>(Application.init(coordinator), {
     bodyParser: false,
     logger: ['error', 'warn'],
@@ -105,7 +163,7 @@ export async function createApplication(coordinator: Coordinator, port: number) 
   });
   app.disable('x-powered-by');
   app.use(
-    localOnly(port),
+    trustedOnly(port, shared),
     express.json({
       limit: '512kb',
       inflate: false,

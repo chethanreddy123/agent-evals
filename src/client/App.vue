@@ -35,6 +35,7 @@ import type {
   Side,
   Spec,
 } from '../shared/contract.js';
+import { unfinishedCells } from '../shared/contract.js';
 import { compare, summarize } from '../shared/analysis.js';
 import { regressionSpec } from '../shared/guard.js';
 import { api, busy, dateText, deepCopy, diff, errorText, saveJson, statusLabel } from './ui.js';
@@ -54,6 +55,8 @@ type Recording = { run: Experiment; sha256: string };
 const recordings = embedded
   ? (JSON.parse(embedded) as { recordings: Recording[] }).recordings
   : null;
+// The same file can be opened from disk or published as a read-only site.
+const onWeb = location.protocol.startsWith('http');
 const offline = computed(() => recordings?.find((r) => r.run.id === run.value?.id) ?? null);
 const entries = computed<ListEntry[]>(
   () =>
@@ -115,6 +118,19 @@ const completed = computed(
       (c) => c.state === 'complete' || c.state === 'error' || c.state === 'cancelled',
     ).length ?? 0,
 );
+const canResume = computed(
+  () =>
+    Boolean(library.value?.health.ready) &&
+    Boolean(run.value) &&
+    unfinishedCells(run.value!).length > 0,
+);
+const stopped = computed(() => {
+  if (!run.value || !['incomplete', 'cancelled'].includes(run.value.status)) return null;
+  // The last unfinished run says why the whole experiment stopped.
+  const reason = run.value.cells.findLast((c) => c.error)?.error?.message;
+  const done = run.value.cells.filter((c) => c.state === 'complete').length;
+  return `${reason ?? 'This experiment stopped early.'} ${done} of ${run.value.cells.length} runs are graded.`;
+});
 const highWater = computed(() => run.value?.cells.find((c) => c.state === 'running'));
 const sample = computed(
   () => library.value?.experiments.find((item) => item.id === run.value?.id)?.sample ?? false,
@@ -323,6 +339,22 @@ async function submit(data: RequestSpec) {
     starting.value = false;
   }
 }
+const resuming = ref(false);
+async function resume() {
+  if (!run.value || resuming.value) return;
+  resuming.value = true;
+  try {
+    const next = await api.resume(run.value.id);
+    revision++;
+    issue.value = '';
+    display(next);
+    await refresh();
+  } catch (e) {
+    issue.value = errorText(e);
+  } finally {
+    resuming.value = false;
+  }
+}
 async function cancel() {
   if (!run.value) return;
   try {
@@ -355,7 +387,9 @@ onBeforeUnmount(() => {
         <img :src="mark" alt="" width="32" height="32" />Agent Evals
       </button>
       <div v-else class="brand"><img :src="mark" alt="" width="32" height="32" />Agent Evals</div>
-      <span v-if="recordings" class="offline"><FileText /> Offline report</span>
+      <span v-if="recordings" class="offline"
+        ><FileText /> {{ onWeb ? 'Recorded results' : 'Offline report' }}</span
+      >
       <template v-if="!draft && library">
         <span class="divider" />
         <button class="experiments" @click="dialog('history')">
@@ -448,7 +482,12 @@ onBeforeUnmount(() => {
             >
               <FlaskConical />Rescore
             </button>
-            <button v-else class="secondary" @click="edit('fork')"><Copy />Edit a copy</button>
+            <template v-else>
+              <button v-if="canResume" class="primary" :disabled="resuming" @click="resume">
+                <Play />Resume
+              </button>
+              <button class="secondary" @click="edit('fork')"><Copy />Edit a copy</button>
+            </template>
           </template>
         </div>
       </div>
@@ -464,14 +503,19 @@ onBeforeUnmount(() => {
       </nav>
       <div v-if="isRunning" class="card live">
         <div class="between">
-          <strong aria-live="polite"
-            >Running · {{ completed }} of {{ run.cells.length }} finished</strong
-          ><span v-if="highWater"
+          <strong aria-live="polite">{{
+            run.status === 'queued' && !highWater
+              ? 'Waiting for its turn'
+              : `Running · ${completed} of ${run.cells.length} finished`
+          }}</strong><span v-if="highWater"
             >{{ run.spec[highWater.side].name }} ·
             {{ run.spec.tasks.find((t) => t.id === highWater!.taskId)?.title }}</span
           >
         </div>
         <progress aria-label="Experiment completion" :value="completed" :max="run.cells.length" />
+      </div>
+      <div v-else-if="stopped" class="notice">
+        <Info />{{ stopped }}{{ canResume ? ' Resume runs only the rest.' : '' }}
       </div>
       <div v-else-if="run.mode === 'rescore'" class="notice">
         <Info />Same answers, new scoring rules. Rules changed after seeing results are for

@@ -161,7 +161,15 @@ export interface Trace {
   usage: Usage | null;
 }
 export interface Failure {
-  kind: 'cancelled' | 'timeout' | 'interrupted' | 'engine' | 'provider' | 'invalid' | 'unavailable';
+  kind:
+    | 'cancelled'
+    | 'timeout'
+    | 'interrupted'
+    | 'engine'
+    | 'provider'
+    | 'invalid'
+    | 'unavailable'
+    | 'budget';
   message: string;
 }
 export type Status = 'queued' | 'running' | 'complete' | 'cancelled' | 'incomplete';
@@ -207,6 +215,18 @@ export interface Experiment {
   specHash: string;
   runtime: Runtime;
   cells: Cell[];
+  /** When an operator continued this experiment after it stopped. */
+  resumedAt?: string[];
+  /** Fees of failed runs that a resume replaced, so the spending limit still counts them. */
+  replacedUsd?: number;
+}
+/**
+ * Runs that a resume may start again. A graded answer is never replaced, and
+ * neither is an invalid reply, because that is how the model behaved.
+ */
+export function unfinishedCells(run: Experiment) {
+  if (run.mode !== 'live' || !['incomplete', 'cancelled'].includes(run.status)) return [];
+  return run.cells.filter((c) => c.state !== 'complete' && c.error?.kind !== 'invalid');
 }
 export interface ListEntry {
   id: string;
@@ -245,6 +265,8 @@ export interface Health {
   reason: string;
   enabledModels: string[];
   runtime: Runtime;
+  /** Model fees allowed per experiment in USD. Null means no limit. */
+  budgetUsd: number | null;
 }
 export interface Library {
   sample: Spec;

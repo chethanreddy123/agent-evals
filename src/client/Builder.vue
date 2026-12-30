@@ -66,6 +66,17 @@ const dirty = computed(
     JSON.stringify(spec.value) !== JSON.stringify(props.initial) ||
     Object.keys(definitions.value).length > 0,
 );
+const limit = computed(() => {
+  const { budgetUsd, runtime } = props.health;
+  if (budgetUsd === null) return 'Off';
+  const priced = sides.every((side) => {
+    const rate = runtime.models.find((m) => m.id === spec.value[side].model);
+    return rate?.inputPerMillion != null && rate.outputPerMillion != null;
+  });
+  return priced
+    ? `Stops at about $${budgetUsd.toFixed(2)} in model fees`
+    : 'Not applied, because a model has no price';
+});
 const canStart = computed(() => !props.starting && (isReview || !noModel.value));
 const steps = ['Task set', 'Agents', 'Review'];
 function preventClose(e: BeforeUnloadEvent) {
@@ -519,6 +530,9 @@ watch(
                 total * health.runtime.maxCalls +
                 ' model calls'
           }}</strong>
+          <template v-if="!isReview && !noModel"
+            ><span>Spending limit</span><strong>{{ limit }}</strong></template
+          >
         </div>
       </article>
       <p v-if="noModel && !isReview" class="notice">
