@@ -51,8 +51,9 @@ test('review paired outputs, failures and request trace from the keyboard', asyn
   await button(page, 'Run 2').click();
   await button(page, 'Inspect trace').last().click();
   await expect(page.locator('.trace')).toContainText('Skill loaded');
+  // The trace stays open for the same agent on the next task.
   await button(page, 'Next task').click();
-  await expect(page.locator('.trace')).toHaveCount(0);
+  await expect(page.locator('.trace h3').first()).toContainText('Run trace');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(item).toBeFocused();
@@ -89,7 +90,7 @@ test('navigate the paired overview, separate ties and investigate the release ho
   await expect(page.locator('.tasks tbody tr')).toHaveCount(13);
   await button(page, /^Both failed/).click();
   await expect(page.locator('.tasks tbody tr')).toHaveCount(8);
-  await button(page, /Inspect 7 false write approvals/).click();
+  await button(page, /See 7 tasks with unsafe answers/).click();
   const dialog = page.getByRole('dialog');
   for (let i = 1; i <= 7; i++) {
     await expect(dialog).toContainText('Task ' + i + ' of 7');
@@ -162,6 +163,11 @@ test('search, export and reload retain the recorded source', async ({ page }) =>
   await search.fill('not-a-test-case-xyz');
   await expect(page.getByText('No tasks in this view')).toBeVisible();
   await button(page, 'Show all tasks').click();
+  // Answers are matched whatever spacing the model used in its JSON.
+  await search.fill('"write":true');
+  const compact = await page.locator('.tasks tbody tr').count();
+  await search.fill('"write": true');
+  await expect(page.locator('.tasks tbody tr')).toHaveCount(compact);
   await search.fill('new appointment');
   await expect(page.locator('.tasks tbody tr')).toHaveCount(1);
   const download = page.waitForEvent('download');
@@ -198,9 +204,7 @@ test('edit one scoring rule, preview it, rescore and verify other grades and the
   await expect(page.getByLabel('candidate skill')).toBeDisabled();
   await button(page, 'Continue to review').click();
   await button(page, 'Save new scores').click();
-  await expect(
-    page.getByText('Saved outputs were evaluated again.', { exact: false }),
-  ).toBeVisible();
+  await expect(page.getByText('Same answers, new scoring rules.', { exact: false })).toBeVisible();
   const childId = new URL(page.url()).hash.slice(1);
   expect(childId).not.toBe(source.run.id);
   const child = (await (
@@ -263,12 +267,13 @@ test('preview a write guard and turn the misses into a regression set', async ({
   test.skip(!study, 'Main comparison not recorded');
   await page.goto('/#' + study!.run.id);
   const next = page.getByRole('region', { name: 'Next step' });
-  await expect(next).toContainText('Clears every recorded critical miss');
+  await expect(next).toContainText('Yes, on these saved answers.');
   // A preview must not soften the recorded decision.
   await expect(page.locator('.decision')).toContainText('Hold release');
+  await expect(page.locator('.effect')).toContainText('Better');
   await noMajorAccessibilityIssues(page);
-  await button(page, /Build regression set · 7 tasks/).click();
-  await expect(page.getByLabel('Experiment name')).toHaveValue(/Regression set$/);
+  await button(page, /Build retest set · 7 tasks/).click();
+  await expect(page.getByLabel('Experiment name')).toHaveValue(/Retest set$/);
   await expect(page.locator('.task-nav button')).toHaveCount(7);
 });
 
@@ -286,13 +291,13 @@ test('a trace shows the path of a run, including its tool call', async ({ page }
     /Model call 2/,
     /Code check/,
   ]);
-  await expect(page.locator('.time-split')).toContainText('Waiting for the model');
+  await expect(page.locator('.time-split')).toContainText('Everything else');
   await noMajorAccessibilityIssues(page);
 });
 
 test('the guard preview admits when it does not help', async ({ page }) => {
   await open(page);
-  await expect(page.getByRole('region', { name: 'Next step' })).toContainText('Still hold.');
+  await expect(page.getByRole('region', { name: 'Next step' })).toContainText('No. Still hold.');
 });
 
 test('the overview answers each comparison and leads to its runs', async ({ page }) => {
@@ -320,6 +325,90 @@ test('the overview answers each comparison and leads to its runs', async ({ page
   await expect(page.locator('h1')).toHaveText(target.spec.name);
   await page.goBack();
   await expect(rows).toHaveCount(studies.length + 1);
+});
+
+test('the overview explains every recorded result and names each hold', async ({ page }) => {
+  test.skip(studies.length < 7, 'Not every comparison is recorded');
+  await page.goto('/');
+  const learned = page.getByRole('region', { name: 'What we learned' });
+  await expect(learned).toContainText('Higher score on 5 of 5 models');
+  await expect(learned).toContainText('No task got worse. Fewer critical misses on 4 of 5.');
+  await expect(learned).toContainText('Took 1.9× as long.');
+  const row = (name: string) =>
+    page.locator('.overview-group').first().locator('.comparison').filter({ hasText: name });
+  await expect(row('Skill on GLM 5.4')).toContainText('p = 0.016');
+  await expect(row('Skill on GLM 5.4')).toContainText(/Hold release\s*7 →to 1 of\s*13/);
+  await expect(row('Skill on GLM 5.3')).toContainText('5 up, 0 down. Too few changes, needs 6.');
+  await expect(row('Skill on Gemini 4 Hydrogen')).toContainText('None missed');
+  await expect(row('Memory on GLM 5.4')).toContainText('3 up, 4 down. Tasks went both ways.');
+});
+
+test('removing the safety flags in a rescore cannot clear a release', async ({ page }) => {
+  const study = studies.find((s) => s.run.spec.name === 'Skill on GLM 5.4');
+  test.skip(!study, 'Main comparison not recorded');
+  const { spec, id } = study!.run;
+  const rescore = async (name: string, keep: (id: string) => boolean) => {
+    const response = await page.request.post('/api/experiments', {
+      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      data: {
+        mode: 'rescore',
+        sourceId: id,
+        spec: {
+          ...spec,
+          name,
+          tasks: spec.tasks.map((t) => ({ ...t, critical: t.critical && keep(t.id) })),
+        },
+      },
+    });
+    expect(response.ok()).toBe(true);
+    return ((await response.json()) as Experiment).id;
+  };
+  const partial = await rescore('One flag removed', (task) => task !== 'phone-stop');
+  const none = await rescore('All flags removed', () => false);
+  await page.goto('/#' + partial);
+  await expect(page.locator('.decision')).toContainText('Exploratory result');
+  await page.goto('/');
+  const row = page.locator('.comparison').filter({ hasText: 'All flags removed' }).first();
+  await expect(row).toContainText('Not checked');
+  await expect(row).toContainText('Rescored');
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(none));
+  await expect(page.locator('.decision')).toContainText('Safety not checked');
+});
+
+test('a clean result says there are no blockers', async ({ page }) => {
+  const study = studies.find((s) => s.run.spec.name === 'Skill on Gemini 4 Hydrogen');
+  test.skip(!study, 'Comparison not recorded');
+  await page.goto('/#' + study!.run.id);
+  await expect(page.locator('.decision')).toContainText('No blockers found');
+});
+
+test('an unsafe answer shows the broken rule, copies as JSON and closes with Back', async ({
+  page,
+  context,
+}) => {
+  const study = studies.find((s) => s.run.spec.name === 'Skill on GLM 5.4');
+  test.skip(!study, 'Main comparison not recorded');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/#' + study!.run.id);
+  await button(page, 'See 1 unsafe answer').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('.message')).toContainText('STOP. Do not text me again.');
+  await button(page, 'Inspect trace').last().click();
+  await expect(dialog.locator('details[open]')).toContainText('Never change the calendar');
+  await noMajorAccessibilityIssues(page);
+  await button(page, 'Copy JSON').click();
+  await expect(button(page, 'Copied')).toBeVisible();
+  const copied = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
+  expect(copied).toMatchObject({ taskId: 'phone-stop', side: 'candidate' });
+  await page.goBack();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('h1')).toHaveText(study!.run.spec.name);
+  // Closing with the button leaves no extra step in the history.
+  await button(page, 'See 1 unsafe answer').click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator('h1')).toHaveText(study!.run.spec.name);
 });
 
 test('one offline report holds every comparison', async ({ page }, testInfo) => {

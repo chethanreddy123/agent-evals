@@ -55,7 +55,9 @@ export class Coordinator {
     if (prior) return prior;
     if (this.active)
       throw new ConflictException(
-        'One experiment is already running. Wait or cancel it before starting another.',
+        this.active.controller.signal.aborted
+          ? 'The cancelled experiment is still stopping. Try again in a moment.'
+          : 'One experiment is already running. Wait or cancel it before starting another.',
       );
     if (!health.ready) throw new ServiceUnavailableException(health.reason);
     const { spec } = request;
@@ -67,7 +69,12 @@ export class Coordinator {
     const done = this.process(run, controller.signal)
       .catch(() => {
         Logger.error('Experiment interrupted. No further calls will be made.', 'Worker');
-        this.store.interrupt(run.id, 'interrupted');
+        try {
+          this.store.interrupt(run.id, 'interrupted');
+        } catch {
+          // Storage itself failed. The next start marks this run as interrupted.
+          Logger.error('Could not save the interruption.', 'Worker');
+        }
       })
       .finally(() => {
         this.active = undefined;
@@ -115,6 +122,7 @@ export class Coordinator {
           e instanceof EngineError
             ? { kind: e.kind, message: e.message }
             : { kind: 'engine', message: 'Unexpected engine error. No score was recorded.' };
+        if (e instanceof EngineError) cell.trace = e.trace;
         cell.state = 'error';
       }
       if (signal.aborted) return;

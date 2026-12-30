@@ -44,8 +44,11 @@ function invoke(
     });
     const chunks: Buffer[] = [];
     let bytes = 0;
+    let closed = false;
     function stop() {
-      if (child.pid === undefined || child.exitCode !== null) return;
+      // A helper process can hold the output open after Hermes itself has exited,
+      // so stop the whole group until the output closes.
+      if (child.pid === undefined || closed) return;
       try {
         if (group) process.kill(-child.pid, 'SIGKILL');
         else child.kill('SIGKILL');
@@ -63,6 +66,7 @@ function invoke(
       reject(new EngineError('unavailable', 'Could not start Hermes. Check the CLI installation.')),
     );
     child.on('close', (code) => {
+      closed = true;
       signal.removeEventListener('abort', stop);
       if (code !== 0 || bytes > 65536)
         reject(
@@ -225,15 +229,26 @@ export class Hermes implements Inference {
         },
       };
     } catch (e) {
-      if (cancel.aborted) throw new EngineError('cancelled', 'Cancelled by the operator.');
-      if (deadline.aborted)
-        throw new EngineError('timeout', 'Hermes exceeded the time limit for this run.');
-      if (gateway.failure) throw gateway.failure;
-      if (e instanceof EngineError) throw e;
-      throw new EngineError(
-        'engine',
-        'No verifiable completion. Check the Hermes environment and usage file.',
-      );
+      const failure = cancel.aborted
+        ? new EngineError('cancelled', 'Cancelled by the operator.')
+        : deadline.aborted
+          ? new EngineError('timeout', 'Hermes exceeded the time limit for this run.')
+          : (gateway.failure ??
+            (e instanceof EngineError
+              ? e
+              : new EngineError(
+                  'engine',
+                  'No verifiable completion. Check the Hermes environment and usage file.',
+                )));
+      if (gateway.steps.length)
+        failure.trace = {
+          session: 'Not confirmed',
+          model: agent.model,
+          steps: gateway.steps,
+          usage: totalUsage(gateway.steps),
+          promptHash: digest(prompt),
+        };
+      throw failure;
     } finally {
       cleanup.abort();
       gateway.close();

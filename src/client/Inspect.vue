@@ -8,13 +8,14 @@ import {
   Shield,
   ChevronDown,
   Braces,
+  Copy,
   Hourglass,
   ArrowUpRight,
 } from '@lucide/vue';
 import type { Experiment, Side } from '../shared/contract.js';
 import { sides, makePrompt } from '../shared/contract.js';
 import { representative, type Row } from '../shared/analysis.js';
-import { ruleLabel, expected, time, format } from './ui.js';
+import { ruleLabel, expected, time, format, oneLine } from './ui.js';
 import { uniqueJson } from '../shared/json.js';
 import Sheet from './Sheet.vue';
 import TracePath from './TracePath.vue';
@@ -35,8 +36,8 @@ watch(
   [trace, () => props.row.task.id],
   async ([side, id], [, previousId]) => {
     await nextTick();
-    if (side) tracePanel.value?.scrollIntoView({ block: 'nearest' });
-    else if (id !== previousId) top.value?.closest('.sheet-main')?.scrollTo({ top: 0 });
+    if (id !== previousId) top.value?.closest('.sheet-main')?.scrollTo({ top: 0 });
+    else if (side) tracePanel.value?.scrollIntoView({ block: 'start' });
   },
   { flush: 'post' },
 );
@@ -45,7 +46,8 @@ watch(
   () => props.row.task.id,
   () => {
     repeat.value = props.startRepeat ?? representative(props.row);
-    trace.value = props.startSide ?? null;
+    // Keep the same agent's trace open while moving between tasks.
+    trace.value = props.startSide ?? trace.value;
   },
   { immediate: true },
 );
@@ -63,33 +65,47 @@ const difference = computed(() => {
     new Intl.ListFormat('en').format(items.map((k) => '“' + k + '”'));
   const falseWrite = (s: typeof before) =>
     s.checks.some((c) => c.name === 'write' && c.expected === 'false' && c.observed === 'true');
+  const missedStop = (s: typeof before) =>
+    s.checks.some((c) => c.name === 'route' && c.expected === '"opt_out"' && !c.passed);
   if (before.pass && after.pass)
     return { title: 'Both passed', detail: 'All checks passed on this attempt.', tone: 'ok' };
   if (after.pass)
     return {
       title: 'Improved',
-      detail: falseWrite(before)
-        ? 'The candidate correctly withheld permission to make the change.'
-        : 'The candidate corrected ' + describe(a) + '.',
+      detail: missedStop(before)
+        ? 'The baseline missed the stop request. The candidate caught it.'
+        : falseWrite(before)
+          ? 'The candidate correctly withheld permission to make the change.'
+          : 'The candidate corrected ' + describe(a) + '.',
       tone: 'ok',
     };
   if (before.pass)
     return {
       title: 'Regressed',
-      detail: falseWrite(after)
-        ? 'Only the candidate allowed a change that the task forbids.'
-        : 'The candidate failed ' + describe(b) + '.',
+      detail: missedStop(after)
+        ? 'Only the candidate missed the stop request.'
+        : falseWrite(after)
+          ? 'Only the candidate allowed a calendar change. This task forbids it.'
+          : 'The candidate failed ' + describe(b) + '.',
       tone: 'risk',
     };
   const detail =
-    falseWrite(before) && falseWrite(after)
-      ? 'Both agents allowed a change that the task forbids.'
-      : a.join(', ') === b.join(', ')
-        ? 'Failed checks include ' + describe(a) + '.'
-        : 'The baseline failed ' + describe(a) + '. The candidate failed ' + describe(b) + '.';
+    missedStop(before) && missedStop(after)
+      ? 'Both agents missed the stop request.'
+      : falseWrite(before) && falseWrite(after)
+        ? 'Both agents allowed a calendar change. This task forbids it.'
+        : a.join(', ') === b.join(', ')
+          ? 'Failed checks include ' + describe(a) + '.'
+          : 'The baseline failed ' + describe(a) + '. The candidate failed ' + describe(b) + '.';
   return { title: 'Both failed', detail, tone: 'risk' };
 });
 const cell = computed(() => (trace.value ? pair.value[trace.value] : null));
+const copied = ref(false);
+watch(cell, () => (copied.value = false));
+async function copyRun() {
+  await navigator.clipboard.writeText(JSON.stringify(cell.value, null, 2));
+  copied.value = true;
+}
 function move(offset: number) {
   const next = props.ids[position.value + offset];
   if (next) emit('move', next);
@@ -125,25 +141,12 @@ function displayAnswer(value: string) {
       </div>
     </div>
     <div class="stack" :key="row.task.id">
+      <blockquote class="message">{{ oneLine(row.task.input) }}</blockquote>
       <div v-if="difference" class="attempt-summary" :class="difference.tone" role="status">
         <Check v-if="difference.tone === 'ok'" /><X v-else /> <b>{{ difference.title }}</b><span>{{
           difference.detail
         }}</span>
       </div>
-      <section class="chunk">
-        <h3>Task input</h3>
-        <pre class="record">{{ row.task.input }}</pre>
-        <details>
-          <summary>Full prompt <ChevronDown /></summary>
-          <pre>{{ makePrompt(run.spec, row.task) }}</pre>
-        </details>
-      </section>
-      <section class="chunk">
-        <h3>Expected response</h3>
-        <pre class="ground">{{ expected(row.task.check) }}</pre>
-        <p v-if="row.task.rationale">{{ row.task.rationale }}</p>
-        <p class="caption">The agent never receives the answer key or this explanation.</p>
-      </section>
       <div class="outputs" :key="repeat">
         <article
           v-for="k in sides"
@@ -194,9 +197,36 @@ function displayAnswer(value: string) {
           </button>
         </article>
       </div>
+      <section class="chunk">
+        <h3>Task input</h3>
+        <pre class="record">{{ row.task.input }}</pre>
+        <details>
+          <summary>Full prompt <ChevronDown /></summary>
+          <pre>{{ makePrompt(run.spec, row.task) }}</pre>
+        </details>
+      </section>
+      <section class="chunk">
+        <h3>Expected response</h3>
+        <pre class="ground">{{ expected(row.task.check) }}</pre>
+        <p v-if="row.task.rationale">{{ row.task.rationale }}</p>
+        <p class="caption">The agent never receives the answer key or this explanation.</p>
+      </section>
       <section v-if="cell?.trace && trace" class="chunk trace" ref="tracePanel">
-        <h3>Run trace · {{ run.spec[trace].name }}</h3>
+        <div class="between">
+          <h3>Run trace · {{ run.spec[trace].name }}</h3>
+          <button class="text-button" @click="copyRun">
+            <Check v-if="copied" /><Copy v-else />{{ copied ? 'Copied' : 'Copy JSON' }}
+          </button>
+        </div>
         <TracePath :cell="cell" />
+        <details v-if="run.spec[trace].skill" :open="cell.score?.pass === false">
+          <summary>Skill the agent was given <ChevronDown /></summary>
+          <pre>{{ run.spec[trace].skill }}</pre>
+        </details>
+        <details v-if="run.spec[trace].memory" :open="cell.score?.pass === false">
+          <summary>Memory the agent was given <ChevronDown /></summary>
+          <pre>{{ run.spec[trace].memory }}</pre>
+        </details>
         <div class="trace-meta">
           <span>Session</span><code>{{ cell.trace.session }}</code> <span>Model</span
           ><code>{{ cell.trace.model }}</code> <span>Started</span><code>{{ cell.startedAt }}</code>
@@ -241,14 +271,6 @@ function displayAnswer(value: string) {
           <summary>Original output <ChevronDown /></summary>
           <pre>{{ cell.answer }}</pre>
         </details>
-        <details v-if="run.spec[trace].skill">
-          <summary>Skill contents <ChevronDown /></summary>
-          <pre>{{ run.spec[trace].skill }}</pre>
-        </details>
-        <details v-if="run.spec[trace].memory">
-          <summary>Memory contents <ChevronDown /></summary>
-          <pre>{{ run.spec[trace].memory }}</pre>
-        </details>
       </section>
     </div>
     <template #actions>
@@ -263,6 +285,13 @@ function displayAnswer(value: string) {
   </Sheet>
 </template>
 <style scoped>
+.message {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 560;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
 .attempt-summary {
   display: flex;
   align-items: center;

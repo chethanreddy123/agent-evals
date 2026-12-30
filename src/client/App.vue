@@ -124,13 +124,25 @@ let timer: number | undefined,
   revision = 0;
 function inspect(ids: string[], id: string, repeat?: number, side?: Side) {
   record.value = { ids, id, repeat, side };
+  openPanel();
+}
+// The browser's Back button closes an open run instead of leaving the experiment.
+let closing = false;
+function openPanel() {
+  if (modal.value !== 'inspect') history.pushState({ id: run.value?.id, panel: true }, '');
   modal.value = 'inspect';
+}
+function closePanel() {
+  modal.value = null;
+  if (!(history.state as { panel?: boolean } | null)?.panel) return;
+  closing = true;
+  history.back();
 }
 function examples(cells: Cell[]) {
   if (!cells.length) return;
   const attempts = new Map(cells.map((c) => [c.taskId, c.repeat] as const));
   record.value = { ids: [...attempts.keys()], id: cells[0]!.taskId, attempts };
-  modal.value = 'inspect';
+  openPanel();
 }
 function selectExample(id: string) {
   const { ids, attempts } = record.value;
@@ -154,8 +166,13 @@ function visit(id: string | null, mode: 'push' | 'replace' | 'none') {
     });
 }
 function restore(event: PopStateEvent) {
+  if (closing) {
+    closing = false;
+    return;
+  }
   const id = (event.state as { id?: string | null } | null)?.id ?? location.hash.slice(1);
-  if (id && entries.value.some((e) => e.id === id)) openEntry(id, 'none');
+  if (id && id === run.value?.id && !draft.value) modal.value = null;
+  else if (id && entries.value.some((e) => e.id === id)) openEntry(id, 'none');
   else if (hasOverview.value) overview('none');
 }
 function display(current: Experiment, move?: 'push' | 'replace' | 'none') {
@@ -443,7 +460,8 @@ onBeforeUnmount(() => {
         <progress aria-label="Experiment completion" :value="completed" :max="run.cells.length" />
       </div>
       <div v-else-if="run.mode === 'rescore'" class="notice">
-        <Info />Saved outputs were evaluated again. No new inference.
+        <Info />Same answers, new scoring rules. Rules changed after seeing results are for
+        exploring, not for release.
         <button v-if="!offline" class="text-button" @click="openEntry(run.sourceId!)">
           Original experiment <ArrowRight />
         </button>
@@ -611,7 +629,7 @@ npm run cloud</pre>
     :ids="record.ids"
     :start-side="record.side"
     :start-repeat="record.attempts?.get(record.id) ?? record.repeat"
-    @close="modal = null"
+    @close="closePanel"
     @move="selectExample"
   />
 </template>

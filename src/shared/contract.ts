@@ -10,7 +10,7 @@ const line = (max: number) =>
   z
     .string()
     .trim()
-    .min(1)
+    .min(1, 'Enter some text.')
     .max(max)
     .regex(/^[^\u0000-\u001f\u007f]+$/, 'Use a single line.');
 const message = (max: number) =>
@@ -229,6 +229,12 @@ export interface Summary {
   interval: [number, number] | null;
   p: number;
   verdict: 'better' | 'worse' | 'tie' | 'inconclusive';
+  gains: number;
+  losses: number;
+  /** Median milliseconds per run. */
+  time: { baseline: number; candidate: number } | null;
+  /** Critical tasks that failed at least once, before and after the change. */
+  criticalBefore: number;
   critical: number;
   criticalTotal: number;
 }
@@ -250,6 +256,7 @@ export function makePrompt(spec: Pick<Spec, 'instructions'>, task: Pick<Task, 'i
 export function readableError(e: z.ZodError) {
   return e.issues
     .slice(0, 4)
-    .map((i) => [i.path.join('.'), i.message].filter(Boolean).join(' · '))
+    .map((i) => [i.path.join('.'), i.message])
+    .map((parts) => parts.filter(Boolean).join(' · '))
     .join(' / ');
 }

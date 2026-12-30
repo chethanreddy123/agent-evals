@@ -96,12 +96,11 @@
   font-size: 19px;
   letter-spacing: -0.25px;
 }
-.effect-number .uncertain {
-  display: inline-block;
+.effect-number .tag {
   margin-left: 10px;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 600;
   letter-spacing: 0;
-  color: var(--muted);
   vertical-align: middle;
 }
 .ci-track {
@@ -124,7 +123,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  background: #9dcaff;
+  background: #cbd5e1;
   border-radius: 3px;
 }
 .point {
@@ -134,8 +133,20 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #145eef;
+  background: #64788f;
   box-shadow: 0 0 0 2px white;
+}
+.ci-track.better .ci-fill {
+  background: #a9dcc8;
+}
+.ci-track.better .point {
+  background: var(--good);
+}
+.ci-track.worse .ci-fill {
+  background: #efb9c1;
+}
+.ci-track.worse .point {
+  background: var(--bad);
 }
 .ci-values {
   font-size: 12px;
@@ -522,6 +533,17 @@ details[open] > summary {
 .execution > button {
   border-top: 1px solid var(--hair);
 }
+.task-line {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.task-line small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 450;
+}
 .task-definitions summary {
   width: 100%;
   padding: 17px 24px;
@@ -576,4 +598,8 @@ details[open] > summary {
 .execution .arm {
   font-weight: 460;
   overflow-wrap: anywhere;
+}
+
+.outcome.warning {
+  color: var(--caution);
 }

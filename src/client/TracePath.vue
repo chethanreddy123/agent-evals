@@ -6,7 +6,7 @@ const props = defineProps<{ cell: Cell }>();
 type Node = { title: string; detail: string; tone?: 'ok' | 'risk' };
 // Built only from what the adapter observed. Nothing here is inferred.
 const nodes = computed<Node[]>(() => {
-  const { trace, score } = props.cell;
+  const { trace, score, error } = props.cell;
   if (!trace) return [];
   const first = trace.steps[0];
   const loaded = [first?.skillLoaded && 'skill', first?.memoryLoaded && 'memory'].filter(Boolean);
@@ -29,6 +29,7 @@ const nodes = computed<Node[]>(() => {
       tone: score.pass ? 'ok' : 'risk',
     });
   }
+  if (error) list.push({ title: 'Stopped', detail: error.kind + ', not scored', tone: 'risk' });
   return list;
 });
 // The rest is measured around the model calls: Hermes startup, tools and checks.
@@ -50,8 +51,7 @@ const split = computed(() => {
   <div v-if="split" class="time-split">
     <div class="bar"><div :style="{ width: split.share + '%' }" /></div>
     <span
-      >Waiting for the model <b>{{ time(split.model) }}</b> · Hermes startup and other work
-      <b>{{ time(split.rest) }}</b></span
+      >Model <b>{{ time(split.model) }}</b> · Everything else <b>{{ time(split.rest) }}</b></span
     >
   </div>
 </template>

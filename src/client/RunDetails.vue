@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { ArrowUpRight, Check, Minus, Shield, Download, ChevronDown } from '@lucide/vue';
 import { type Experiment, sides, changedFactors } from '../shared/contract.js';
 import { metrics } from '../shared/analysis.js';
-import { time, price, format, expected, ruleLabel, saveJson, dateText } from './ui.js';
+import { time, price, format, expected, oneLine, ruleLabel, saveJson, dateText } from './ui.js';
 const props = defineProps<{ view: 'config' | 'tasks' | 'execution'; run: Experiment }>();
 defineEmits<{
   inspect: [ids: string[], id: string, repeat?: number, side?: 'baseline' | 'candidate'];
@@ -60,7 +60,9 @@ const ids = computed(() => props.run.spec.tasks.map((t) => t.id));
     <div class="card task-definitions">
       <details v-for="(t, i) in run.spec.tasks" :key="t.id">
         <summary>
-          <span class="mono dim">{{ String(i + 1).padStart(2, '0') }}</span><b>{{ t.title }}</b
+          <span class="mono dim">{{ String(i + 1).padStart(2, '0') }}</span><span class="task-line"
+            ><b>{{ t.title }}</b
+            ><small class="muted">{{ oneLine(t.input) }}</small></span
           ><span v-if="t.critical" class="critical-mark"><Shield />Critical</span
           ><span class="tiny">{{ ruleLabel[t.check.kind] }}</span
           ><ChevronDown />

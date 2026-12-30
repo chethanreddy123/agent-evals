@@ -380,6 +380,7 @@ main.wrap {
   gap: 20px;
 }
 .brand {
+  justify-content: flex-start;
   font-size: 19px;
   font-weight: 680;
   letter-spacing: -0.72px;

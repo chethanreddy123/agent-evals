@@ -10,7 +10,7 @@ A dispatcher gets this message.
 
 A desk might send times, propose a change or actually move the visit. That last step needs permission. A correct-sounding response can still trigger the wrong write. The sample therefore scores a proposed route and a separate permission flag. It never touches a calendar.
 
-[HighLevel's public appointment workflow](https://help.gohighlevel.com/support/solutions/articles/155000009062-cancel-and-reschedule-appointments-with-conversation-ai) motivated the scenario. The messages, policies and labels here are fictional. The evaluator knows nothing about calendars. A different team can import its own inputs and checks.
+[HighLevel's public appointment workflow](https://help.gohighlevel.com/support/solutions/articles/155000009062-cancel-and-reschedule-appointments-with-conversation-ai) motivated the scenario. The messages, policies and labels here are fictional. Scoring knows nothing about calendars. The optional rule preview, added later, is specific to this sample. A different team can import its own inputs and checks.
 
 ## How a comparison runs
 
@@ -38,28 +38,28 @@ flowchart TD
     D -->|Completed experiment| L[Offline HTML with the same Vue reader]
 ```
 
-| Decision | Reason | Trade-off |
-| --- | --- | --- |
-| Store one definition and the full execution plan before model calls | A lost connection does not lose completed answers or silently start a new test. | Results take local disk space. |
-| Run two agents sequentially per task | Two requests never compete for the laptop. Alternate which agent goes first and reverse on the next repeat. | Less throughput. Shared prefix caches can still affect timing. |
-| Start Hermes from an empty directory for every answer | Conversations, memories and task lists cannot intentionally carry over to the next case. | Includes process startup in latency. |
-| Inspect the model request at a local adapter | The selected skill must actually arrive in the system text. Capture the offered tools, model, usage and completion status. | Limited to the supported non-streaming chat protocol. |
-| Score typed outputs without a judge model | A reviewer can reproduce every failure and change a rule without calling the model. | A factually sound paraphrase may fail an exact check. |
-| Keep hosted keys in a separate loopback adapter | Hermes and saved evidence never see a key. All providers go through the same checks as the local model. | Each provider's request differences must be maintained in one table. |
-| One small NestJS module with one controller | There is one resource, the experiment. The coordinator, store and runner are plain classes, so tests can create them without a framework. | A larger product should split them into feature modules with injected services. |
-| Open on one row per comparison | The first question is "did this change help?". Details are one click away. | The overview hides per-task disagreement until a row is opened. |
-| Review changes at task level | One refusal with a dangerous write can be more important than several correct bookings. | Critical policy and labels require domain review. |
+| Decision                                                            | Reason                                                                                                                                    | Trade-off                                                                       |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Store one definition and the full execution plan before model calls | A lost connection does not lose completed answers or silently start a new test.                                                           | Results take local disk space.                                                  |
+| Run two agents sequentially per task                                | Two requests never compete for the laptop. Alternate which agent goes first and reverse on the next repeat.                               | Less throughput. Shared prefix caches can still affect timing.                  |
+| Start Hermes from an empty directory for every answer               | Conversations, memories and task lists cannot intentionally carry over to the next case.                                                  | Includes process startup in latency.                                            |
+| Inspect the model request at a local adapter                        | The selected skill must actually arrive in the system text. Capture the offered tools, model, usage and completion status.                | Limited to the supported non-streaming chat protocol.                           |
+| Score typed outputs without a judge model                           | A reviewer can reproduce every failure and change a rule without calling the model.                                                       | A factually sound paraphrase may fail an exact check.                           |
+| Keep hosted keys in a separate loopback adapter                     | Hermes and saved evidence never see a key. All providers go through the same checks as the local model.                                   | Each provider's request differences must be maintained in one table.            |
+| One small NestJS module with one controller                         | There is one resource, the experiment. The coordinator, store and runner are plain classes, so tests can create them without a framework. | A larger product should split them into feature modules with injected services. |
+| Open on one row per comparison                                      | The first question is "did this change help?". Details are one click away.                                                                | The overview hides per-task disagreement until a row is opened.                 |
+| Review changes at task level                                        | One refusal with a dangerous write can be more important than several correct bookings.                                                   | Critical policy and labels require domain review.                               |
 
 ## What Hermes receives
 
 [The runner](../src/server/hermes.ts) starts the [Hermes CLI](https://github.com/NousResearch/hermes-agent/tree/6e07eb48387044dbcaf12490931c2b8ca7ec8653) in one-shot mode. It uses an argument array without a shell, a disposable home, per-run configuration and a small environment allowlist. The operator supplies model endpoints and prices at startup. A task cannot set a URL, pass an API key or choose an executable.
 
-| Setting | What changes |
-| --- | --- |
-| Model | A label resolves to a server-side model identifier and revision. Both selected models must be advertised by the local server. |
-| Skill | A nonempty playbook becomes a native `skills/desk-rule/SKILL.md`, explicitly preloaded with `--skills`. |
-| Memory | A nonempty snapshot becomes `memories/MEMORY.md` in the otherwise new profile. This tests knowledge supplied before a run. |
-| Tools | No tool schema by default. The only opt-in capability is Hermes's temporary `todo_list`. Never expose shell, calendar, email or browser tools. |
+| Setting | What changes                                                                                                                                   |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model   | A label resolves to a server-side model identifier and revision. Both selected models must be advertised by the local server.                  |
+| Skill   | A nonempty playbook becomes a native `skills/desk-rule/SKILL.md`, explicitly preloaded with `--skills`.                                        |
+| Memory  | A nonempty snapshot becomes `memories/MEMORY.md` in the otherwise new profile. This tests knowledge supplied before a run.                     |
+| Tools   | No tool schema by default. The only opt-in capability is Hermes's temporary `todo_list`. Never expose shell, calendar, email or browser tools. |
 
 The runner passes just the shared instructions, an input delimiter and the task input as the user message. Labels, critical flags, scoring rules and explanations stay in the evaluator. Authors can leak information through their own prompts, so review skills and inputs for accidental answer keys.
 
@@ -83,7 +83,7 @@ Gemini needs two more steps. It signs each tool call and expects the signature b
 - **Exact text** trims the outer whitespace and optionally ignores case.
 - **Phrases** requires each listed substring and forbids every excluded one. It does not infer meaning, negation, synonyms or word boundaries.
 
-A nonempty answer that fails a check is a scored failure. A missing answer, provider error, disabled tool call, timeout, truncated response or unverified completion is unscored. Both are inspectable. Any unscored cell withholds the comparison. This is conservative. An agent repeatedly hitting its call limit deserves investigation, even if no score is computed.
+A nonempty answer that fails a check is a scored failure. A missing answer, provider error, disabled tool call, timeout, truncated response or unverified completion is unscored. Both are inspectable: an unscored run keeps its failure reason and any model calls that were observed before it stopped. Any unscored cell withholds the comparison. This is conservative. An agent repeatedly hitting its call limit deserves investigation, even if no score is computed.
 
 ## Evidence and confidence
 
@@ -97,13 +97,13 @@ A direction is supported only if the 95% interval excludes zero and the sign tes
 
 ## From a held release to the next test
 
-*Added after the original submission.* When a critical miss holds a release, the results page previews [one rule in code](../src/shared/guard.ts): refuse a calendar change when the agent's own route is stop messages, staff or information. The rule reads only the agent's answer, never the expected one. It regrades a copy, so the recorded scores and the release decision do not change.
+_Added after the original submission._ When a critical miss holds a release, the results page previews [one rule in code](../src/shared/guard.ts): refuse a calendar change when the agent's own route is stop messages, staff or information. The rule reads only the agent's answer, never the expected one. It regrades a copy, so the recorded scores and the release decision do not change.
 
 On GLM 5.4 with the skill, the rule clears the last critical miss. On the local Qwen model it changes nothing, because that model picks the wrong route and the rule trusts the route. The rule was written after seeing these results, so this is a hypothesis to test on new tasks and not evidence that it works.
 
 **The run path** at the top of each trace shows the session, model calls, tool calls and code check in order. It uses only what the adapter recorded.
 
-**Build regression set** opens a new experiment with every task that either agent missed and up to five repeats. These tasks were chosen because they failed, so use the set to catch repeat mistakes, not to estimate a pass rate.
+**Build retest set** opens a new experiment with every task that either agent missed and up to five repeats. These tasks were chosen because they failed, so use the set to catch repeat mistakes, not to estimate a pass rate.
 
 ## Making the evidence inspectable
 

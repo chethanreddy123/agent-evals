@@ -69,7 +69,7 @@ export function regressionSpec(run: Experiment): Spec | null {
   if (!missed.length) return null;
   return {
     ...run.spec,
-    name: run.spec.name.slice(0, 78) + ' · Regression set',
+    name: run.spec.name.slice(0, 78) + ' · Retest set',
     tasks: missed,
 
     repeats: Math.min(5, Math.floor(MAX_CELLS / (missed.length * 2))),

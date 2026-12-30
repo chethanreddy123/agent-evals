@@ -174,7 +174,7 @@ export class Store {
   }
   private save(run: Experiment, changed: Cell[]) {
     const { cells, ...header } = run;
-    const finished = cells.filter((c) => c.state !== 'running' && c.state !== 'queued').length;
+    const finished = cells.filter((c) => c.state === 'complete' || c.state === 'error').length;
     const updated = this.db
       .prepare('UPDATE experiments SET header=?,finished=?,delta=? WHERE id=? AND sample=0')
       .run(JSON.stringify(header), finished, summary(run), run.id);

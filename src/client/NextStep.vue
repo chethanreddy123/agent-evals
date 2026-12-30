@@ -12,14 +12,11 @@ const regression = computed(() => regressionSpec(props.run));
 <template>
   <section v-if="guard && guard.criticalBefore" class="card next-step" aria-label="Next step">
     <div>
-      <h2>What would unblock this release?</h2>
-      <p>
-        Try a rule in code: refuse any calendar change when the agent’s own route is stop messages,
-        staff or information.
-      </p>
+      <h2>Would a code rule fix this?</h2>
+      <p>The rule: no calendar change when the agent picks stop messages, staff or information.</p>
       <p class="caption">
-        Preview on saved answers. The rule was written after seeing these results, so confirm it on
-        new tasks. Recorded scores and the release decision stay unchanged.
+        Preview on saved answers. We chose this rule after seeing the failure, so test it on new
+        tasks.
       </p>
     </div>
     <dl>
@@ -41,20 +38,22 @@ const regression = computed(() => regressionSpec(props.run));
     <div class="outcome-note">
       <p v-if="guard.criticalAfter" class="flex">
         <ShieldAlert class="warning" /><span
-          ><b>Still hold.</b> A guard trusts the agent’s route, so it cannot catch a wrong
-          one.</span
+          ><b>{{ guard.criticalAfter < guard.criticalBefore ? 'Partly.' : 'No.' }} Still hold.</b>
+          The rule cannot fix a wrong route.</span
         >
       </p>
       <p v-else class="flex">
         <ShieldCheck class="positive" /><span
-          ><b>Clears every recorded critical miss.</b> Test the agent and the rule together
-          next.</span
+          ><b>Yes, on these saved answers.</b> No critical misses left.</span
         >
       </p>
       <button v-if="editable && regression" class="secondary" @click="emit('regression')">
-        <ListChecks />Build regression set · {{ regression.tasks.length }}
+        <ListChecks />Build retest set · {{ regression.tasks.length }}
         {{ regression.tasks.length === 1 ? 'task' : 'tasks' }}
       </button>
+      <p v-if="editable && regression" class="caption">
+        Every task either agent missed. Use it to catch repeats, not to judge better or worse.
+      </p>
     </div>
   </section>
 </template>
@@ -115,7 +114,7 @@ dd small {
 .outcome-note {
   display: grid;
   justify-items: start;
-  gap: 14px;
+  gap: 10px;
 }
 .outcome-note p {
   align-items: flex-start;

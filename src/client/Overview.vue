@@ -1,40 +1,93 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { ArrowRight, Check, ChevronRight, CircleHelp, Equal, Shield, X } from '@lucide/vue';
-import type { ListEntry } from '../shared/contract.js';
+import {
+  ArrowRight,
+  Check,
+  ChevronRight,
+  CircleHelp,
+  Equal,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from '@lucide/vue';
+import type { ListEntry, Summary } from '../shared/contract.js';
 import { sides } from '../shared/contract.js';
-import { answers, busy, diff, rate } from './ui.js';
+import { answers, busy, diff, probability, rate } from './ui.js';
 const props = defineProps<{ entries: ListEntry[] }>();
 defineEmits<{ open: [id: string] }>();
-type Finished = ListEntry & { summary: NonNullable<ListEntry['summary']> };
+type Finished = ListEntry & { summary: Summary };
 const finished = computed(() => props.entries.filter((e): e is Finished => e.summary !== null));
 const running = computed(() => props.entries.filter((e) => busy(e.status)));
-const position = { model: 0, skill: 1, memory: 2, tools: 3 };
-const order = (e: Finished) => position[e.summary.factors[0] ?? 'tools'];
+const factors = ['skill', 'model', 'memory', 'tools'] as const;
+const factorName = { model: 'Model', skill: 'Skill', memory: 'Memory', tools: 'Tools' };
+const icons = { better: Check, worse: X, tie: Equal, inconclusive: CircleHelp };
+const order = (e: Finished) => factors.indexOf(e.summary.factors[0] ?? 'tools');
+const recorded = computed(() =>
+  // Array sort is stable, so entries with the same change keep their order.
+  finished.value.filter((e) => e.sample).sort((a, b) => order(a) - order(b)),
+);
 const groups = computed(() =>
   [
-    {
-      title: 'Recorded comparisons',
-      // Array sort is stable, so entries with the same change keep their order.
-      items: finished.value.filter((e) => e.sample).sort((a, b) => order(a) - order(b)),
-    },
+    { title: 'Recorded comparisons', items: recorded.value },
     { title: 'Your experiments', items: finished.value.filter((e) => !e.sample) },
   ].filter((g) => g.items.length),
 );
-const runs = computed(() =>
-  finished.value.filter((e) => e.sample).reduce((sum, e) => sum + e.total, 0),
+const runs = computed(() => recorded.value.reduce((sum, e) => sum + e.total, 0));
+
+/** The fewest changed tasks, all in one direction, that bring p below 0.05. */
+const NEEDED = 6;
+function why({ verdict, gains, losses }: Summary) {
+  if (verdict === 'tie') return 'No task changed';
+  if (verdict !== 'inconclusive') return 'Unlikely to be chance';
+  if (gains && losses) return 'Tasks went both ways';
+  return `Too few changes, needs ${NEEDED}`;
+}
+const slower = ({ time }: Summary) =>
+  time && time.baseline > 0 && time.candidate / time.baseline >= 1.5
+    ? ` Took ${(time.candidate / time.baseline).toFixed(1)}× as long.`
+    : '';
+const cards = computed(() =>
+  factors.flatMap((factor) => {
+    const all = recorded.value.filter(
+      (e) => e.summary.factors.length === 1 && e.summary.factors[0] === factor,
+    );
+    if (!all.length) return [];
+    if (all.length === 1) {
+      const { summary, delta } = all[0]!;
+      return {
+        factor,
+        title: answers[summary.verdict].title,
+        text: `${summary.gains} tasks up, ${summary.losses} down (${diff(delta)}).${slower(summary)}`,
+      };
+    }
+    const count = (test: (e: Finished) => boolean) => all.filter(test).length;
+    const worse = all.reduce((n, e) => n + e.summary.losses, 0);
+    return {
+      factor,
+      title: `Higher score on ${count((e) => (e.delta ?? 0) > 0)} of ${all.length} models`,
+      text:
+        (worse ? `${worse} task results got worse.` : 'No task got worse.') +
+        ` Fewer critical misses on ${count((e) => e.summary.critical < e.summary.criticalBefore)} of ${all.length}.`,
+    };
+  }),
 );
-const factorName = { model: 'Model', skill: 'Skill', memory: 'Memory', tools: 'Tools' };
-const icons = { better: Check, worse: X, tie: Equal, inconclusive: CircleHelp };
+// One shared scale, so the ranges can be compared from row to row.
+const scale = computed(() => {
+  const values = finished.value.flatMap((e) => [...(e.summary.interval ?? []), e.delta ?? 0]);
+  const low = Math.min(-0.1, Math.floor(Math.min(...values) * 10) / 10);
+  const high = Math.max(0.1, Math.ceil(Math.max(...values) * 10) / 10);
+  return (v: number) => (100 * (v - low)) / (high - low) + '%';
+});
 </script>
 <template>
   <div class="overview-intro">
     <h1>Did the change make the agent better?</h1>
-    <p>
-      Each row changes one thing about a Hermes agent and runs the same tasks before and after.
-      <template v-if="runs">{{ runs }} recorded agent runs.</template> Select a row to see why runs
-      passed or failed.
+    <p v-if="runs">
+      An appointment agent reads a customer’s text and decides what to do. A mistake can change the
+      wrong visit or ignore a STOP. Each row tests one change on the same tasks, {{ runs }} real
+      runs in total.
     </p>
+    <p v-else>Each row tests one change on the same tasks. Open a row to see why.</p>
   </div>
   <section v-if="running.length" class="overview-group" aria-live="polite">
     <button v-for="e in running" :key="e.id" class="card running" @click="$emit('open', e.id)">
@@ -45,13 +98,23 @@ const icons = { better: Check, worse: X, tie: Equal, inconclusive: CircleHelp };
       <progress :aria-label="e.name + ' progress'" :value="e.finished" :max="e.total" />
     </button>
   </section>
+  <section v-if="recorded.length > 1" class="learned" aria-labelledby="learned-title">
+    <h2 id="learned-title">What we learned</h2>
+    <div class="takeaways">
+      <article v-for="c in cards" :key="c.factor" class="card">
+        <span class="tag lilac">{{ factorName[c.factor] }}</span>
+        <h3>{{ c.title }}</h3>
+        <p>{{ c.text }}</p>
+      </article>
+    </div>
+  </section>
   <section v-for="g in groups" :key="g.title" class="overview-group">
     <h2>
       {{ g.title }} <span class="count">{{ g.items.length }}</span>
     </h2>
     <div class="card comparisons">
       <div class="comparison-head" aria-hidden="true">
-        <span>What changed</span><span>Pass rate, before and after</span><span>Difference</span
+        <span>What changed</span><span>Before and after</span><span>Difference and range</span
         ><span>Is it better?</span><span>Critical misses</span><span />
       </div>
       <button v-for="e in g.items" :key="e.id" class="comparison" @click="$emit('open', e.id)">
@@ -66,7 +129,7 @@ const icons = { better: Check, worse: X, tie: Equal, inconclusive: CircleHelp };
             >{{ e.summary.baseline.model
             }}<template v-if="e.summary.baseline.model !== e.summary.candidate.model">
               <ArrowRight /> {{ e.summary.candidate.model }}</template
-            ></small
+            ><template v-if="e.mode === 'rescore'"> · Rescored</template></small
           >
         </span>
         <span class="before-after">
@@ -78,49 +141,70 @@ const icons = { better: Check, worse: X, tie: Equal, inconclusive: CircleHelp };
             <strong>{{ rate(e.summary[side].rate) }}</strong>
           </span>
         </span>
-        <span class="comparison-delta">
-          <strong
-            :class="{
-              positive: e.summary.verdict === 'better',
-              negative: e.summary.verdict === 'worse',
-            }"
-            >{{ diff(e.delta, false) }} points</strong
+        <span class="comparison-delta" :class="e.summary.verdict">
+          <span class="delta-text"
+            ><strong>{{ diff(e.delta) }}</strong
+            ><small v-if="e.summary.interval" class="muted"
+              ><span class="sr-only">likely range </span>{{ diff(e.summary.interval[0], false) }} to
+              {{ diff(e.summary.interval[1], false) }}</small
+            ></span
           >
-          <small v-if="e.summary.interval" class="muted"
-            >95% interval {{ diff(e.summary.interval[0], false) }} to
-            {{ diff(e.summary.interval[1], false) }}</small
-          >
+          <span v-if="e.summary.interval" class="range" aria-hidden="true">
+            <i class="zero" :style="{ left: scale(0) }" />
+            <i
+              class="span"
+              :style="{
+                left: scale(e.summary.interval[0]),
+                width: `calc(${scale(e.summary.interval[1])} - ${scale(e.summary.interval[0])})`,
+              }"
+            />
+            <i class="mark" :style="{ left: scale(e.delta!) }" />
+          </span>
         </span>
         <span class="comparison-answer">
-          <span class="tag" :class="answers[e.summary.verdict].tone"
-            ><component :is="icons[e.summary.verdict]" />{{
-              answers[e.summary.verdict].title
-            }}</span
+          <span class="verdict-line"
+            ><span class="tag" :class="answers[e.summary.verdict].tone"
+              ><component :is="icons[e.summary.verdict]" />{{
+                answers[e.summary.verdict].title
+              }}</span
+            >
+            <small class="muted"
+              >p {{ e.summary.p < 0.001 ? '' : '= ' }}{{ probability(e.summary.p) }}</small
+            ></span
+          >
+          <small
+            >{{ e.summary.gains }} up, {{ e.summary.losses }} down. {{ why(e.summary) }}.</small
           >
         </span>
-        <span class="comparison-critical" :class="e.summary.critical ? 'warning' : 'positive'"
-          ><Shield /><span
-            ><b>{{ e.summary.critical }}</b> of {{ e.summary.criticalTotal
-            }}<span class="critical-label"> critical tasks missed</span></span
-          ></span
+        <span
+          class="comparison-critical"
+          :class="!e.summary.criticalTotal ? 'muted' : e.summary.critical ? 'warning' : 'positive'"
         >
+          <CircleHelp v-if="!e.summary.criticalTotal" /><ShieldAlert
+            v-else-if="e.summary.critical"
+          /><ShieldCheck v-else />
+          <span v-if="!e.summary.criticalTotal"
+            ><b>Not checked</b> <small>No critical tasks</small></span
+          >
+          <span v-else
+            ><b>{{ e.summary.critical ? 'Hold release' : 'None missed' }}</b>
+            <small
+              >{{ e.summary.criticalBefore }} <span aria-hidden="true">→</span
+              ><span class="sr-only">to</span> {{ e.summary.critical }} of
+              {{ e.summary.criticalTotal }}</small
+            ></span
+          >
+        </span>
         <ChevronRight class="arrow" />
       </button>
     </div>
   </section>
-  <section class="reading card panel">
-    <h3>How to read this</h3>
-    <dl>
-      <div v-for="(a, key) in answers" :key="key">
-        <dt>
-          <span class="tag" :class="a.tone"><component :is="icons[key]" />{{ a.title }}</span>
-        </dt>
-        <dd>{{ a.meaning }}</dd>
-      </div>
-    </dl>
-    <p class="muted small">
-      A critical miss is a task where a wrong answer could cause a harmful action. Any miss after
-      the change holds the release, even when the average improves.
-    </p>
-  </section>
+  <p v-if="finished.length" class="reading">
+    <b>p</b> asks: if the change did nothing, how often would we see a split at least this uneven?
+    <b>Better</b> needs p below 0.05 and a range fully above zero (the thin line).
+    <b>Hold release</b> means at least one critical task failed.
+    <template v-if="recorded.length > 1"
+      >With {{ recorded.length }} tests, one p near 0.05 is weak evidence alone.</template
+    >
+  </p>
 </template>

@@ -182,19 +182,25 @@ export function acrossModels(runs: Experiment[]) {
 }
 
 export function summarize(run: Experiment): Summary | null {
-  const { verdict, baseline, candidate, interval, p, critical } = compare(run);
+  const { verdict, baseline, candidate, interval, p, critical, gains, losses, rows } = compare(run);
   if (verdict === 'pending' || verdict === 'incomplete') return null;
   const side = (key: Side, rate: number) => {
     const { name, model } = run.spec[key];
     return { name, model, rate };
   };
+  const before = metrics(run, 'baseline').median;
+  const after = metrics(run, 'candidate').median;
   return {
+    gains,
+    losses,
+    time: before === null || after === null ? null : { baseline: before, candidate: after },
     factors: changedFactors(run.spec.baseline, run.spec.candidate),
     baseline: side('baseline', baseline!),
     candidate: side('candidate', candidate!),
     interval,
     p: p!,
     verdict,
+    criticalBefore: rows.filter((r) => r.task.critical && r.baseline! < 1).length,
     critical: critical.length,
     criticalTotal: run.spec.tasks.filter((t) => t.critical).length,
   };

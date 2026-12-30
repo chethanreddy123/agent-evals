@@ -189,7 +189,7 @@ const example = computed(
 }
 .measure {
   display: grid;
-  grid-template-columns: auto minmax(24px, 1fr) auto;
+  grid-template-columns: 64px minmax(24px, 1fr) auto;
   align-items: center;
   gap: 10px;
   margin-bottom: 8px;

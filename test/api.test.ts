@@ -157,6 +157,20 @@ test('failed inference does not count as a failed task and repeated errors open 
   assert.ok(run.cells.every((c) => !c.score));
   assert.equal(run.cells[2]!.state, 'cancelled');
 });
+test('an unscored run keeps the trace that explains it', async (t) => {
+  const trace = { session: 'Not confirmed', model: 'm', steps: [], usage: null, promptHash: 'h' };
+  const { create, finished } = await harness(t, {
+    async execute() {
+      const error = new EngineError('invalid', 'Output budget exhausted.');
+      error.trace = trace;
+      throw error;
+    },
+  });
+  const { body } = await create().expect(202);
+  const run = await finished(body.id);
+  assert.deepEqual(run.cells[0]!.trace, trace);
+  assert.equal(run.cells[0]!.score, null);
+});
 test('review-only mode does not fabricate results', async (t) => {
   const { create } = await harness(t, answer, false);
   await create().expect(503);

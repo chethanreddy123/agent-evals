@@ -1,5 +1,5 @@
 .overview-intro {
-  max-width: 720px;
+  max-width: 860px;
 }
 .overview-intro p {
   color: var(--ink-2);
@@ -7,8 +7,29 @@
   line-height: 1.55;
   margin-top: 10px;
 }
+.learned {
+  margin-top: 22px;
+}
+.takeaways {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 11px;
+}
+.takeaways article {
+  padding: 14px 18px;
+}
+.takeaways h3 {
+  margin: 8px 0 2px;
+  font-size: 16.5px;
+  line-height: 1.3;
+}
+.takeaways p {
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
 .overview-group {
-  margin-top: 30px;
+  margin-top: 26px;
 }
 .comparisons {
   margin-top: 13px;
@@ -18,10 +39,12 @@
 .comparison-head,
 .comparison {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.35fr) minmax(0, 1.1fr) 128px 92px 18px;
-  gap: 24px;
+  grid-template-columns:
+    minmax(0, 1.46fr) minmax(0, 0.84fr) minmax(0, 1.15fr) minmax(0, 1.25fr)
+    112px 16px;
+  gap: 22px;
   align-items: center;
-  padding: 0 22px;
+  padding: 0 20px;
 }
 .comparison-head {
   min-height: 42px;
@@ -32,8 +55,8 @@
 }
 .comparison {
   width: 100%;
-  min-height: 86px;
-  padding-block: 14px;
+  min-height: 68px;
+  padding-block: 10px;
   border-top: 1px solid var(--hair);
   text-align: left;
   justify-content: stretch;
@@ -96,45 +119,103 @@
   border-radius: 3px;
   background: var(--series);
 }
-.comparison-delta strong {
-  display: block;
-  font-size: 17px;
-  letter-spacing: -0.4px;
+.comparison-delta {
+  --mark: #64788f;
+  --band: #cbd5e1;
+  display: grid;
+  gap: 6px;
 }
-.comparison-delta small {
-  font-size: 12px;
+.comparison-delta.better {
+  --mark: var(--good);
+  --band: #a9dcc8;
+}
+.comparison-delta.worse {
+  --mark: var(--bad);
+  --band: #efb9c1;
+}
+.delta-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
+.delta-text strong {
+  font-size: 15px;
+  letter-spacing: -0.2px;
+}
+.better .delta-text strong {
+  color: var(--good);
+}
+.worse .delta-text strong {
+  color: var(--bad);
+}
+.range {
+  position: relative;
+  display: block;
+  height: 14px;
+}
+.range i {
+  position: absolute;
+}
+.range .zero {
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: #8b9bae;
+}
+.range .span {
+  top: 4px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--band);
+}
+.range .mark {
+  top: 1px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  translate: -50% 0;
+  background: var(--mark);
+}
+.comparison-answer {
+  display: grid;
+  gap: 5px;
+}
+.verdict-line {
+  display: flex;
+  align-items: center;
+}
+.comparison-answer .tag {
+  margin-right: 6px;
+}
+.comparison-answer small,
+.comparison-critical small {
+  font-size: 12.5px;
+  color: var(--ink-2);
 }
 .comparison-critical {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 13.5px;
+}
+.comparison-critical > span {
+  display: grid;
 }
 .comparison-critical svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
 }
 .comparison .arrow {
   color: #8995a6;
 }
 .reading {
-  margin-top: 26px;
-}
-.reading dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 36px;
-  margin: 14px 0 16px;
-}
-.reading dl > div {
-  display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-}
-.reading dd {
-  margin: 0;
+  margin-top: 14px;
+  max-width: 980px;
   font-size: 13px;
+  line-height: 1.6;
   color: var(--ink-2);
 }
 .running {
@@ -158,21 +239,9 @@ main h1:focus {
   color: inherit;
   border-radius: 6px;
 }
-.critical-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 @media (max-width: 980px) {
-  .critical-label {
-    position: static;
-    width: auto;
-    height: auto;
-    clip-path: none;
-    white-space: normal;
+  .takeaways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .comparison-critical {
     grid-column: 1 / -1;
@@ -196,8 +265,8 @@ main h1:focus {
     display: none;
   }
 }
-@media (max-width: 640px) {
-  .reading dl {
+@media (max-width: 560px) {
+  .takeaways {
     grid-template-columns: minmax(0, 1fr);
   }
 }

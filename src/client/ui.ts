@@ -38,27 +38,24 @@ export const outcomeName = {
   mixed: 'Mixed tie',
   missing: 'Unfinished',
 };
-/** Plain answers to "is it better?" and what each one means. */
+/** Plain answers to "is it better?" */
 export const answers = {
   better: {
     title: 'Better',
     tone: 'green',
-    meaning: 'More tasks improved than chance would explain, and the 95% interval is above zero.',
   },
   worse: {
     title: 'Worse',
     tone: 'red',
-    meaning: 'More tasks got worse than chance would explain, and the interval is below zero.',
   },
   tie: {
     title: 'Same',
     tone: 'neutral',
-    meaning: 'Every task had the same pass rate before and after. This does not prove equality.',
   },
   inconclusive: {
     title: 'Not proven',
-    tone: 'amber',
-    meaning: 'Some tasks changed, but it could be chance. Add tasks to learn more.',
+    // Amber is kept for critical risk.
+    tone: 'neutral',
   },
 } as const;
 export const statusLabel: Record<Status, string> = {
@@ -85,7 +82,12 @@ export const oneLine = (str: string) =>
     .find((l) => l.startsWith('Customer: '))
     ?.slice(10) ?? str.replaceAll('\n', ' ');
 export const errorText = (e: unknown) =>
-  e instanceof Error ? e.message : 'Something went wrong. Please try again.';
+  // The browser reports an unreachable server as a TypeError.
+  e instanceof TypeError
+    ? 'Can’t reach the local server. Run npm start, then refresh.'
+    : e instanceof Error
+      ? e.message
+      : 'Something went wrong. Please try again.';
 export const deepCopy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {

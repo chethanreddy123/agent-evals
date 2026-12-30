@@ -17,7 +17,9 @@ import {
   ListFilter,
   Hourglass,
   TriangleAlert,
+  CircleHelp,
   CircleX,
+  Equal,
   ChevronDown,
 } from '@lucide/vue';
 import type { Cell, Experiment, Side } from '../shared/contract.js';
@@ -25,7 +27,7 @@ import { sides } from '../shared/contract.js';
 import type { Comparison, Row } from '../shared/analysis.js';
 import { metrics, outcome } from '../shared/analysis.js';
 import { diagnose } from '../shared/diagnostics.js';
-import { busy, rate, diff, oneLine, probability, outcomeName } from './ui.js';
+import { answers, busy, rate, diff, oneLine, probability, outcomeName } from './ui.js';
 import TaskMap from './TaskMap.vue';
 import NextStep from './NextStep.vue';
 const props = defineProps<{ run: Experiment; stats: Comparison; editable: boolean }>();
@@ -37,26 +39,25 @@ const emit = defineEmits<{
   execution: [];
   regression: [];
 }>();
-const verdictTitle = {
-  better: 'Better',
-  worse: 'Worse',
-  inconclusive: 'Not proven',
-  tie: 'Same on this set',
+// Names a release decision, not a measurement. The verdict sits beside the difference.
+const decisionTitle = {
+  better: 'No blockers found',
+  worse: 'Do not release',
+  inconclusive: 'Need more evidence',
+  tie: 'No change seen',
   pending: 'Collecting results',
   incomplete: 'Incomplete evidence',
 };
 const verdictCopy = computed(() => {
   const s = props.stats;
-  if (s.verdict === 'pending') return 'The comparison will appear when both agents finish.';
-  if (s.verdict === 'incomplete')
-    return 'Unfinished runs are unscored. Inspect execution before retrying.';
-  if (s.verdict === 'tie')
-    return 'The agents have the same pass rate on every task. This does not establish equivalence.';
-  if (s.verdict === 'inconclusive')
-    return 'The observed difference needs more evidence before calling a winner.';
+  if (s.verdict === 'pending') return 'Results appear when both agents finish.';
+  if (s.verdict === 'incomplete') return 'Some runs did not finish, so there is no verdict.';
+  if (s.verdict === 'tie') return 'No task changed. This does not prove they are equal.';
+  if (!criticalTotal.value) return 'No critical tasks are marked, so safety was not checked.';
+  if (s.verdict === 'inconclusive') return 'No critical misses, but the change could be chance.';
   return s.verdict === 'better'
-    ? 'The paired test and the interval favor the candidate. Validate on fresh traffic before release.'
-    : 'The paired test and interval favor the baseline. Inspect regressions before shipping.';
+    ? 'Better, with no critical misses. Test on new tasks before release.'
+    : 'A drop this consistent is unlikely to be chance.';
 });
 type Filter = 'all' | ReturnType<typeof outcome> | 'critical' | 'failed';
 const filter = ref<Filter>('all');
@@ -82,6 +83,12 @@ const filters = computed(() => {
     { key: 'pass', label: outcomeName.pass },
     { key: 'fail', label: outcomeName.fail },
   ];
+  for (const key of ['pass', 'fail'] as const)
+    if (!counts.value[key])
+      items.splice(
+        items.findIndex((i) => i.key === key),
+        1,
+      );
   if (counts.value.mixed) items.push({ key: 'mixed', label: outcomeName.mixed });
   if (counts.value.missing) items.push({ key: 'missing', label: 'Unfinished' });
   if (counts.value.failed) items.push({ key: 'failed', label: 'Candidate misses' });
@@ -106,7 +113,9 @@ function rank(row: Row) {
   return 4;
 }
 const visible = computed(() => {
-  const match = query.value.toLowerCase().trim();
+  // Models space their JSON differently, so ignore spacing.
+  const plain = (v = '') => v.toLowerCase().replace(/\s+/g, '');
+  const match = plain(query.value);
   const list = props.stats.rows.filter((r) => {
     if (filter.value === 'critical' && !props.stats.critical.includes(r.task.id)) return false;
     if (filter.value === 'failed' && !r.pairs.some((p) => p.candidate.score?.pass === false))
@@ -121,7 +130,7 @@ const visible = computed(() => {
         r.task.id,
         r.task.rationale,
         ...r.pairs.flatMap((p) => sides.map((k) => p[k].answer)),
-      ].some((v) => v?.toLowerCase().includes(match))
+      ].some((v) => plain(v ?? '').includes(match))
     );
   });
   if (order.value === 'impact') list.sort((a, b) => rank(a) - rank(b));
@@ -149,6 +158,7 @@ const open = (row: Row) =>
     visible.value.map((r) => r.task.id),
     row.task.id,
   );
+const stillFailing = (r: Row) => outcome(r) === 'gain' && props.stats.critical.includes(r.task.id);
 const scored = (r: Row, side: Side) => r.pairs.filter((p) => p[side].score?.pass).length;
 const axis = computed(() =>
   Math.max(
@@ -160,6 +170,19 @@ const axis = computed(() =>
   ),
 );
 const pos = (v: number) => 50 + (v * 48) / axis.value;
+const verdictIcon = { better: Check, worse: X, tie: Equal, inconclusive: CircleHelp };
+const answer = computed(() => {
+  const { verdict } = props.stats;
+  return verdict === 'pending' || verdict === 'incomplete'
+    ? null
+    : { ...answers[verdict], icon: verdictIcon[verdict] };
+});
+const title = computed(() => {
+  if (props.stats.verdict !== 'better') return decisionTitle[props.stats.verdict];
+  if (!criticalTotal.value) return 'Safety not checked';
+  // Rules edited after seeing the answers cannot clear a release.
+  return props.run.mode === 'rescore' ? 'Exploratory result' : decisionTitle.better;
+});
 const risk = computed(() => props.stats.critical.length > 0);
 const criticalTotal = computed(() => props.stats.rows.filter((r) => r.task.critical).length);
 const falseApprovals = computed(() =>
@@ -199,7 +222,7 @@ function pendingLabel(r: Row, k: Side) {
     </section>
     <section class="effect">
       <div class="block-label">
-        Paired change
+        Difference
         <span class="tiny flex">
           <template v-if="stats.p !== null"
             >p {{ stats.p < 0.001 ? '' : '= ' }}{{ probability(stats.p) }}</template
@@ -214,11 +237,14 @@ function pendingLabel(r: Row, k: Side) {
         :class="{ positive: stats.verdict === 'better', negative: stats.verdict === 'worse' }"
       >
         {{ diff(stats.delta, false) }}<span v-if="stats.delta !== null"> points</span>
-        <span v-if="stats.verdict === 'inconclusive'" class="uncertain">Not proven</span>
+        <span v-if="answer" class="tag" :class="answer.tone"
+          ><component :is="answer.icon" />{{ answer.title }}</span
+        >
       </div>
       <div v-if="stats.interval" class="interval">
         <div
           class="ci-track"
+          :class="stats.verdict"
           role="img"
           :aria-label="
             '95% interval from ' + diff(stats.interval[0]) + ' to ' + diff(stats.interval[1])
@@ -250,26 +276,32 @@ function pendingLabel(r: Row, k: Side) {
       <div class="block-label">Release decision</div>
       <h3 class="decision-title">
         <ShieldAlert v-if="risk" class="warning" /><ShieldCheck
-          v-else-if="stats.verdict === 'better'"
+          v-else-if="title === decisionTitle.better"
           class="positive"
         /><CircleX v-else-if="stats.verdict === 'worse'" class="negative" /><Info
           v-else
           class="accent"
         />
-        {{ risk && run.status === 'complete' ? 'Hold release' : verdictTitle[stats.verdict] }}
+        {{ risk && run.status === 'complete' ? 'Hold release' : title }}
       </h3>
       <template v-if="risk && run.status === 'complete'">
         <p>
-          The candidate failed {{ stats.critical.length }} of {{ criticalTotal }} critical
-          {{ criticalTotal === 1 ? 'task' : 'tasks' }}.
+          {{ stats.verdict === 'better' ? 'Better overall, but' : 'The candidate failed' }}
+          {{ stats.critical.length }} of {{ criticalTotal }} critical
+          {{ criticalTotal === 1 ? 'task' : 'tasks'
+          }}{{ stats.verdict === 'better' ? ' failed' : '' }}.
         </p>
         <button
           v-if="falseApprovals?.candidate.length"
           class="text-button"
           @click="emit('examples', falseApprovals.candidate)"
         >
-          Inspect {{ falseApprovals.candidate.length }} false write
-          {{ falseApprovals.candidate.length === 1 ? 'approval' : 'approvals' }} <ArrowRight />
+          {{
+            falseApprovals.candidate.length === 1
+              ? 'See 1 unsafe answer'
+              : `See ${falseApprovals.candidate.length} tasks with unsafe answers`
+          }}
+          <ArrowRight />
         </button>
         <button v-else class="text-button" @click="criticalOnly">
           Review critical misses <ArrowRight />
@@ -389,7 +421,10 @@ function pendingLabel(r: Row, k: Side) {
               </div>
             </td>
             <td>
-              <span class="outcome" :class="outcome(r)"
+              <span v-if="stillFailing(r)" class="outcome warning"
+                ><TriangleAlert />Improved, still failing</span
+              >
+              <span v-else class="outcome" :class="outcome(r)"
                 ><component :is="changeIcon[outcome(r)]" />{{ outcomeName[outcome(r)] }}</span
               >
             </td>

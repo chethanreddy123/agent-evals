@@ -1,11 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import type { Config, Runtime, Step, Failure } from '../shared/contract.js';
+import type { Config, Runtime, Step, Failure, Trace } from '../shared/contract.js';
 import type { Backend, Binding } from './settings.js';
 import { digest } from './protocol.js';
 
 export class EngineError extends Error {
+  /** What was observed before the failure. It explains the run and is never scored. */
+  trace: Trace | null = null;
   constructor(
     readonly kind: Failure['kind'],
     message: string,

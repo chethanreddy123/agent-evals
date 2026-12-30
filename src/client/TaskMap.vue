@@ -89,11 +89,11 @@ const scoreLabel = (r: Row) =>
         ><ArrowUpRight
       /></template>
       <template v-else>
-        <span>Each column compares one task. Select a column to inspect both agents.</span>
+        <span>One column per task. Select one to see both answers.</span>
         <span class="key-note"
           ><Check class="positive" />All runs passed<X class="negative" />All failed<template
             v-if="rows.some((r) => sides.some((k) => r[k] !== 1 && r[k] !== 0))"
-            ><Minus />Mixed</template
+            ><Minus class="some" />Some failed</template
           ></span
         >
       </template>
@@ -168,8 +168,8 @@ button span.miss {
   background: #ffe1e5;
 }
 button span.partial {
-  color: var(--primary-ink);
-  background: var(--tint);
+  color: #8a4b05;
+  background: #fdeccb;
 }
 svg {
   width: 14px;
@@ -199,6 +199,9 @@ svg {
 }
 .key-note {
   margin-left: auto;
+}
+.key-note .some {
+  color: #8a4b05;
 }
 .key-note svg {
   margin-left: 9px;
