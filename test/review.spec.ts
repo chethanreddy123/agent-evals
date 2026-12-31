@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { offlineReport } from '../src/server/report.js';
 import { allEvidence } from '../src/server/store.js';
+import { compare } from '../src/shared/analysis.js';
 import type { Experiment, Library, ListEntry } from '../src/shared/contract.js';
 const source = JSON.parse(readFileSync('evidence/experiment.json', 'utf8')) as {
   run: Experiment;
@@ -316,10 +317,10 @@ test('the overview answers each comparison and leads to its runs', async ({ page
   for (const { run } of studies) {
     const passed = run.cells.filter((c) => c.side === 'candidate' && c.score?.pass).length;
     const rate = ((passed / (run.cells.length / 2)) * 100).toFixed(1).replace(/\.0$/, '') + '%';
-    await expect(rows.filter({ hasText: run.spec.name })).toContainText(rate);
+    await expect(rows.filter({ hasText: new RegExp(run.spec.name) })).toContainText(rate);
   }
   const target = studies[0]!.run;
-  await rows.filter({ hasText: target.spec.name }).click();
+  await rows.filter({ hasText: new RegExp(target.spec.name) }).click();
   await expect(page.locator('h1')).toHaveText(target.spec.name);
   await expect(page.locator('.tasks tbody tr')).toHaveCount(target.spec.tasks.length);
   await expect(page.locator('h1')).toBeFocused();
@@ -339,7 +340,8 @@ test('the overview explains every recorded result and names each hold', async ({
   await expect(learned).toContainText('Higher score on 5 of 5 models');
   await expect(learned).toContainText('No task got worse. Fewer critical misses on 4 of 5.');
   await expect(learned).toContainText('Took 1.9× as long.');
-  const row = (name: string) => page.locator('.comparison').filter({ hasText: name });
+  const desk = page.locator('.overview-group').filter({ hasText: 'Appointment desk' });
+  const row = (name: string) => desk.locator('.comparison').filter({ hasText: name });
   await expect(row('Skill on GLM 5.4')).toContainText('p = 0.016');
   await expect(row('Skill on GLM 5.4')).toContainText(/Hold release\s*7 to\s*1 of\s*13/);
   await expect(row('Skill on GLM 5.3')).toContainText('5 up, 0 down. Too few changes, needs 6.');
@@ -351,6 +353,13 @@ test('the overview explains every recorded result and names each hold', async ({
     everyRun.filter((r) => r.spec.name.startsWith('Store ')).length,
   );
   await expect(store).toContainText('Do not compare these scores with the ones above.');
+  const better = everyRun.filter(
+    (r) =>
+      r.spec.name.startsWith('Store ') &&
+      r.spec.candidate.memory &&
+      compare(r).verdict === 'better',
+  );
+  await expect(store).toContainText(`Clearly better on ${better.length} of `);
   await expect(store).toContainText('4 up, 3 down. Tasks went both ways.');
 });
 
@@ -513,7 +522,7 @@ test('the Telemetry page adds up to the recorded evidence and estimates a new te
   const tiles = page.locator('.tiles dd:not(.detail)');
   await expect(tiles.nth(0)).toHaveText('$2.56');
   await expect(tiles.nth(1)).toHaveText((everyRun.length * 96).toLocaleString('en-US'));
-  const glm = page.getByRole('row').filter({ hasText: 'Skill on GLM 5.4' });
+  const glm = page.getByRole('row').filter({ hasText: /Skill on GLM 5\.4/ });
   await expect(glm).toContainText('227,144');
   await expect(glm).toContainText('4,777');
   await expect(glm).toContainText('$0.34');
@@ -801,7 +810,9 @@ test('the read-only site starts with the recorded results and keeps its place', 
     await expect(button(page, name)).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText('No experiments yet');
   await button(page, 'Models').click();
-  await expect(page.locator('article.model')).toHaveCount(5);
+  await expect(page.locator('article.model')).toHaveCount(
+    new Set(everyRun.map((r) => r.spec.candidate.model)).size,
+  );
   await expect(button(page, /^Check/)).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText('Not connected');
   await page.goto('http://site.test/');

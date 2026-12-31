@@ -58,7 +58,15 @@ const table = (asked.length ? asked : allEvidence()).map((path) => {
 });
 console.table(table);
 console.log(`Verified ${table.length} comparisons and ${runs} agent runs.`);
-for (const [job, all] of Object.entries(skillRuns)) {
+// The store plan fixed the average over five models before the OpenAI models were added.
+const store = skillRuns['Online store']!;
+const planned = store.filter((r) => !r.spec.baseline.model.startsWith('gpt-'));
+const groups: [string, Experiment[]][] = [
+  ['Appointment desk', skillRuns['Appointment desk']!],
+  ['Online store, planned', planned],
+  ['Online store, with OpenAI', planned.length < store.length ? store : []],
+];
+for (const [job, all] of groups) {
   if (asked.length || all.length < 2) continue;
   const { models, tasks, gains, losses, everWorse, p } = acrossModels(all);
   console.log(

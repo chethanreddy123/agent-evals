@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import type { ListEntry, Summary } from '../shared/contract.js';
 import { sides } from '../shared/contract.js';
 import { answers, diff, factorName, format } from './ui.js';
-import { isStore } from './models.js';
+import { isStore, modelPlace } from './models.js';
 import Comparisons from './Comparisons.vue';
 const props = defineProps<{ entries: ListEntry[] }>();
 defineEmits<{ open: [id: string] }>();
@@ -18,7 +18,10 @@ const recorded = computed(() =>
 );
 // Different tasks give different scores, so the two jobs are never added up.
 const desk = computed(() => recorded.value.filter((e) => !isStore(e)));
-const store = computed(() => recorded.value.filter(isStore));
+const store = computed(() => {
+  const place = (e: Finished) => modelPlace(e.summary.candidate.model);
+  return recorded.value.filter(isStore).sort((a, b) => order(a) - order(b) || place(a) - place(b));
+});
 const storeModels = computed(
   () => new Set(store.value.flatMap((e) => sides.map((s) => e.summary[s].model))).size,
 );
@@ -27,9 +30,9 @@ const slower = ({ time }: Summary) =>
   time && time.baseline > 0 && time.candidate / time.baseline >= 1.5
     ? ` Took ${(time.candidate / time.baseline).toFixed(1)}× as long.`
     : '';
-const cards = computed(() =>
+const findings = (entries: Finished[], title: (all: Finished[]) => string) =>
   factors.flatMap((factor) => {
-    const all = desk.value.filter(
+    const all = entries.filter(
       (e) => e.summary.factors.length === 1 && e.summary.factors[0] === factor,
     );
     if (!all.length) return [];
@@ -45,11 +48,24 @@ const cards = computed(() =>
     const worse = all.reduce((n, e) => n + e.summary.losses, 0);
     return {
       factor,
-      title: `Higher score on ${count((e) => (e.delta ?? 0) > 0)} of ${all.length} models`,
+      title: title(all),
       text:
         (worse ? `${worse} task results got worse.` : 'No task got worse.') +
         ` Fewer critical misses on ${count((e) => e.summary.critical < e.summary.criticalBefore)} of ${all.length}.`,
     };
+  });
+const cards = computed(() =>
+  findings(desk.value, (all) => {
+    const higher = all.filter((e) => (e.delta ?? 0) > 0).length;
+    return `Higher score on ${higher} of ${all.length} models`;
+  }),
+);
+const storeCards = computed(() =>
+  findings(store.value, (all) => {
+    const better = all.filter((e) => e.summary.verdict === 'better').length;
+    return better
+      ? `Clearly better on ${better} of ${all.length} models`
+      : `No clear gain on any of ${all.length} models`;
   }),
 );
 </script>
@@ -90,6 +106,13 @@ const cards = computed(() =>
       {{ storeModels === 1 ? 'the small local model' : storeModels + ' models' }}. Do not compare
       these scores with the ones above.
     </p>
+    <div class="takeaways pair">
+      <article v-for="c in storeCards" :key="c.factor" class="card">
+        <span class="tag lilac">{{ factorName[c.factor] }}</span>
+        <h3>{{ c.title }}</h3>
+        <p>{{ c.text }}</p>
+      </article>
+    </div>
     <Comparisons :entries="store" @open="$emit('open', $event)" />
   </section>
   <p class="reading">
