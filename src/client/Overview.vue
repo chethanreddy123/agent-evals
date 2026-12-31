@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ListEntry, Summary } from '../shared/contract.js';
+import { sides } from '../shared/contract.js';
 import { answers, diff, factorName, format } from './ui.js';
 import { isStore } from './models.js';
 import Comparisons from './Comparisons.vue';
@@ -18,6 +19,9 @@ const recorded = computed(() =>
 // Different tasks give different scores, so the two jobs are never added up.
 const desk = computed(() => recorded.value.filter((e) => !isStore(e)));
 const store = computed(() => recorded.value.filter(isStore));
+const storeModels = computed(
+  () => new Set(store.value.flatMap((e) => sides.map((s) => e.summary[s].model))).size,
+);
 const runs = computed(() => recorded.value.reduce((sum, e) => sum + e.total, 0));
 const slower = ({ time }: Summary) =>
   time && time.baseline > 0 && time.candidate / time.baseline >= 1.5
@@ -82,8 +86,9 @@ const cards = computed(() =>
       Online store <span class="count">{{ store.length }}</span>
     </h2>
     <p class="group-note">
-      A second job with its own 24 tasks per test, on the small local model. Do not compare these
-      scores with the ones above.
+      A second job with its own 24 tasks per test, on
+      {{ storeModels === 1 ? 'the small local model' : storeModels + ' models' }}. Do not compare
+      these scores with the ones above.
     </p>
     <Comparisons :entries="store" @open="$emit('open', $event)" />
   </section>

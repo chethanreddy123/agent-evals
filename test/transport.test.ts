@@ -128,6 +128,24 @@ test('a truncated output, different served model or impossible cache is unscored
   }
 });
 
+test('the system text may arrive as a developer message, and is still checked', async (t) => {
+  const { send, body, seen } = await channel(t);
+  const [system, user] = body.messages;
+  const developer = { ...system!, role: 'developer' };
+  assert.equal(await send({ ...body, messages: [developer, user, developer] }), 400);
+  assert.equal(seen.length, 0);
+  const second = await channel(t);
+  assert.equal(await second.send({ ...body, messages: [developer, user] }), 200);
+  assert.match(second.seen[0]!, /"role":"developer","content":"Working in \/workspace\/eval\."/);
+});
+
+test('a reply stopped by the provider is unscored and names the reason', async (t) => {
+  const stopped = { ...final, choices: [{ ...final.choices[0], finish_reason: 'content_filter' }] };
+  const { send, gateway } = await channel(t, stopped);
+  assert.equal(await send(), 400);
+  assert.match(gateway.failure!.message, /without a usable answer\. Its reason: content_filter\./);
+});
+
 test('no tool request is forwarded to an agent with tools disabled', async (t) => {
   const { send, gateway } = await channel(t, {
     ...final,

@@ -64,25 +64,32 @@ test('the main result and every other recording reproduce from the original resp
 });
 
 test('the second job uses its own locked tasks and gives memory only facts', () => {
-  const [memory, skill] = allEvidence()
-    .filter((path) => !recordedEvidence().includes(path))
-    .map((path) => JSON.parse(readFileSync(path, 'utf8')) as typeof data);
-  for (const [recording, sample] of [
-    [skill!, 'sample/store-support.json'],
-    [memory!, 'sample/store-support-memory.json'],
-  ] as const) {
-    assert.equal(digest(recording.run), recording.sha256);
-    assert.ok(verifyRecording(recording.run));
-    assert.equal(recording.run.cells.length, 96);
-    assert.deepEqual(recording.run.spec, readSpec(sample));
-    assert.equal(compare(recording.run).verdict, 'inconclusive');
+  const paths = allEvidence().filter((path) => !recordedEvidence().includes(path));
+  assert.ok(paths.length >= 2);
+  for (const path of paths) {
+    const { run, sha256 } = JSON.parse(readFileSync(path, 'utf8')) as typeof data;
+    assert.equal(digest(run), sha256, path);
+    assert.ok(verifyRecording(run));
+    assert.equal(run.cells.length, 96, path);
+    assert.match(run.spec.name, /^Store /);
+    // Only the name and the model may differ from the plan, and both agents use the same model.
+    const testsMemory = run.spec.candidate.memory !== '';
+    const plan = readSpec(`sample/store-support${testsMemory ? '-memory' : ''}.json`);
+    const { model } = run.spec.baseline;
+    const { baseline, candidate } = plan;
+    assert.deepEqual(run.spec, {
+      ...plan,
+      name: run.spec.name,
+      baseline: { ...baseline, model },
+      candidate: { ...candidate, model },
+    });
+    if (!testsMemory) continue;
+    // The rules are the same on both sides, so memory is the only difference.
+    assert.equal(candidate.skill, baseline.skill);
+    assert.equal(baseline.memory, '');
+    for (const { side, trace } of run.cells)
+      assert.ok(trace!.steps.every((step) => step.memoryLoaded === (side === 'candidate')));
   }
-  // The rules are the same on both sides, so memory is the only difference.
-  const { baseline, candidate } = memory!.run.spec;
-  assert.equal(candidate.skill, baseline.skill);
-  assert.equal(baseline.memory, '');
-  for (const { side, trace } of memory!.run.cells)
-    assert.ok(trace!.steps.every((step) => step.memoryLoaded === (side === 'candidate')));
 });
 
 test('the short demo uses separate sessions and only the two stated examples', () => {

@@ -347,7 +347,9 @@ test('the overview explains every recorded result and names each hold', async ({
   await expect(row('Memory on GLM 5.4')).toContainText('3 up, 4 down. Tasks went both ways.');
   // The second job has other tasks, so it is listed apart and left out of the key findings.
   const store = page.locator('.overview-group').filter({ hasText: 'Online store' });
-  await expect(store.locator('.comparison')).toHaveCount(2);
+  await expect(store.locator('.comparison')).toHaveCount(
+    everyRun.filter((r) => r.spec.name.startsWith('Store ')).length,
+  );
   await expect(store).toContainText('Do not compare these scores with the ones above.');
   await expect(store).toContainText('4 up, 3 down. Tasks went both ways.');
 });
@@ -467,13 +469,16 @@ test('the Models page shows each model with its logo, results and experiments', 
   await expect(page.locator('h1')).toHaveText('Models');
   await expect(page).toHaveURL(/#models$/);
   const cards = page.locator('article.model');
-  await expect(cards).toHaveCount(5);
+  const ids = everyRun.flatMap((r) => [r.spec.baseline.model, r.spec.candidate.model]);
+  await expect(cards).toHaveCount(new Set(ids).size);
   // Every logo is bundled, so it also works in the offline report.
   const loaded = await cards
     .locator('.logo img')
     .evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth > 0));
-  expect(loaded).toEqual([true, true, true, true, true]);
-  const runs = (await cards.locator('footer .muted').allTextContents()).map(parseFloat);
+  expect(loaded).toEqual([...new Set(ids)].map(() => true));
+  const runs = (await cards.getByText(/^\d+ runs\. Open a test:$/).allTextContents()).map(
+    parseFloat,
+  );
   expect(runs.reduce((a, b) => a + b, 0)).toBe(768);
   const glm = cards.filter({ hasText: 'GLM 5.4' });
   await expect(glm).toContainText('97.9%');
@@ -507,7 +512,7 @@ test('the Telemetry page adds up to the recorded evidence and estimates a new te
   await expect(page).toHaveURL(/#telemetry$/);
   const tiles = page.locator('.tiles dd:not(.detail)');
   await expect(tiles.nth(0)).toHaveText('$2.56');
-  await expect(tiles.nth(1)).toHaveText('960');
+  await expect(tiles.nth(1)).toHaveText((everyRun.length * 96).toLocaleString('en-US'));
   const glm = page.getByRole('row').filter({ hasText: 'Skill on GLM 5.4' });
   await expect(glm).toContainText('227,144');
   await expect(glm).toContainText('4,777');

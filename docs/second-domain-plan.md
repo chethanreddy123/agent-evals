@@ -10,11 +10,11 @@ The agent reads a customer message to a fictional online store. It chooses where
 
 ## Setups
 
-| | Baseline | Candidate |
-| --- | --- | --- |
-| Model | Qwen3 4B, local | Qwen3 4B, local |
-| Skill | None | Nine desk rules, checked in order |
-| Memory and tools | Off | Off |
+|                  | Baseline        | Candidate                         |
+| ---------------- | --------------- | --------------------------------- |
+| Model            | Qwen3 4B, local | Qwen3 4B, local                   |
+| Skill            | None            | Nine desk rules, checked in order |
+| Memory and tools | Off             | Off                               |
 
 One setting changes. Unlike the appointment test, the store policy is in the shared instructions, so **both** agents know the rules. The skill adds an order for checking them and says how to read unclear messages. This may leave less room for the skill to help.
 
@@ -53,3 +53,4 @@ Both tests, [skill](../sample/store-support.json) and [memory](../sample/store-s
 - Added before any OpenAI request: GPT-6 Luna runs both tests. GPT-6.3 Astra runs only the skill test, because it costs about $3 per test. Both use the provider's default temperature, low reasoning effort and up to 8,192 output tokens per call.
 - Added after GPT-6 Luna and before any other GPT model saw a task: these models run on Azure. Of the GPT models deployed there, GPT-6.1 Sol, GPT-5.6 Terra and GPT-5.4 mini run both tests, one from each generation. GPT-6 Sol, GPT-6 Astra, GPT-5.6 Luna and GPT-5.4 are left out to limit cost. GPT-6.3 Astra is not deployed there, so it has no result.
 - The skill average over the five models above stays the planned one. The average that includes the GPT models is shown next to it.
+- Change after a failed start: GPT-5.6 Terra and GPT-5.4 mini stopped after two runs each, before any request reached the model. Hermes sends its system text to GPT-5 models under another role name, "developer", and our checker refused it. The checker now accepts both names. The four tests start again from the beginning, with the same tasks and settings.

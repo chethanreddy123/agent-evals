@@ -13,24 +13,29 @@ defineEmits<{ open: [id: string] }>();
 type Finished = ListEntry & { summary: Summary };
 const factors = ['skill', 'model', 'memory', 'tools'];
 const first = (e: Finished) => factors.indexOf(e.summary.factors[0] ?? 'tools');
-// Scores are compared on the same tasks only, so the online store is left out.
+// Scores are compared on the same tasks only, so online store tests are links without a score.
 const recorded = computed(() =>
-  props.entries.filter((e): e is Finished => e.sample && e.summary !== null && !isStore(e)),
+  props.entries.filter((e): e is Finished => e.sample && e.summary !== null),
 );
+const usedBy = (id: string, store: boolean) =>
+  recorded.value
+    .filter((e) => isStore(e) === store && sides.some((s) => e.summary[s].model === id))
+    .sort((a, b) => first(a) - first(b));
 const models = computed(() => {
   const ids = new Set(recorded.value.flatMap((e) => sides.map((s) => e.summary[s].model)));
   for (const { id } of props.connected ?? []) ids.add(id);
+  // Models with results come first, then those tested on the online store only.
+  const group = (id: string) => (usedBy(id, false).length ? 0 : usedBy(id, true).length ? 1 : 2);
   return [...ids]
-    .sort((a, b) => modelPlace(a) - modelPlace(b))
+    .sort((a, b) => group(a) - group(b) || modelPlace(a) - modelPlace(b))
     .map((id) => {
-      const used = recorded.value
-        .filter((e) => sides.some((s) => e.summary[s].model === id))
-        .sort((a, b) => first(a) - first(b));
+      const used = usedBy(id, false);
       return {
         id,
         info: known[id],
         rate: props.connected?.find((c) => c.id === id),
         used,
+        store: usedBy(id, true),
         // Half of a model comparison belongs to each model.
         runs: used.reduce(
           (n, e) => n + (e.total * sides.filter((s) => e.summary[s].model === id).length) / 2,
@@ -114,11 +119,27 @@ const fee = (n: number | null) => (n === null ? 'Unpriced' : n === 0 ? '$0' : '$
           </div>
         </dl>
       </template>
-      <p v-if="!m.used.length" class="muted">No recorded results for this model.</p>
-      <footer v-else>
+      <p v-if="!m.used.length" class="muted">
+        {{
+          m.store.length
+            ? 'Tested on the online store only.'
+            : 'No recorded results for this model.'
+        }}
+      </p>
+      <footer v-if="m.used.length">
         <span class="muted">{{ m.runs }} runs. Open a test:</span>
         <div>
           <button v-for="e in m.used" :key="e.id" class="text-button" @click="$emit('open', e.id)">
+            {{ e.summary.factors.map((f) => factorName[f]).join(' + ')
+            }}<span class="sr-only">: {{ e.name }}</span
+            ><ChevronRight />
+          </button>
+        </div>
+      </footer>
+      <footer v-if="m.store.length">
+        <span class="muted">Online store, other tasks:</span>
+        <div>
+          <button v-for="e in m.store" :key="e.id" class="text-button" @click="$emit('open', e.id)">
             {{ e.summary.factors.map((f) => factorName[f]).join(' + ')
             }}<span class="sr-only">: {{ e.name }}</span
             ><ChevronRight />

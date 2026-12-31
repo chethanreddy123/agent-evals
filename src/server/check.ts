@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, HttpException } from '@nestjs/common';
 import { z } from 'zod';
 import type { ModelCheck } from '../shared/contract.js';
-import { completion, readLimited } from './model-boundary.js';
+import { completion, usableFinish, readLimited } from './model-boundary.js';
 import { now } from './protocol.js';
 import type { Settings } from './settings.js';
 
@@ -67,8 +67,9 @@ export class ModelChecks {
       });
       if (reply.ok && reply.body) {
         // A reply that was cut off still proves that the model answers.
-        const { model } = completion.parse(await readLimited(reply.body));
-        if (model !== binding.servedId) problem = 'answer';
+        const { model, choices } = completion.parse(await readLimited(reply.body));
+        if (model !== binding.servedId || !usableFinish(choices[0]!.finish_reason))
+          problem = 'answer';
       } else {
         await reply.body?.cancel();
         problem = byStatus[reply.status] ?? 'answer';

@@ -14,7 +14,7 @@ const onlySkillChanged = ({ spec: { baseline, candidate } }: Experiment) =>
   baseline.tools === candidate.tools;
 const percent = (n: number | null) => (n === null ? '—' : (n * 100).toFixed(1) + '%');
 let runs = 0;
-const skillRuns: Experiment[] = [];
+const skillRuns: Record<string, Experiment[]> = { 'Appointment desk': [], 'Online store': [] };
 const desk = new Set(recordedEvidence());
 const table = (asked.length ? asked : allEvidence()).map((path) => {
   const data = JSON.parse(readFileSync(path, 'utf8')) as { run: Experiment; sha256: string };
@@ -25,7 +25,8 @@ const table = (asked.length ? asked : allEvidence()).map((path) => {
   const usage = [metrics(data.run, 'baseline'), metrics(data.run, 'candidate')];
   runs += data.run.cells.length;
   // Only comparisons on the same tasks can be added up.
-  if (desk.has(path) && onlySkillChanged(data.run)) skillRuns.push(data.run);
+  if (onlySkillChanged(data.run))
+    skillRuns[desk.has(path) ? 'Appointment desk' : 'Online store']!.push(data.run);
   if (asked.length)
     console.log(
       JSON.stringify(
@@ -57,10 +58,11 @@ const table = (asked.length ? asked : allEvidence()).map((path) => {
 });
 console.table(table);
 console.log(`Verified ${table.length} comparisons and ${runs} agent runs.`);
-if (!asked.length && skillRuns.length > 1) {
-  const { models, tasks, gains, losses, everWorse, p } = acrossModels(skillRuns);
+for (const [job, all] of Object.entries(skillRuns)) {
+  if (asked.length || all.length < 2) continue;
+  const { models, tasks, gains, losses, everWorse, p } = acrossModels(all);
   console.log(
-    `Exploratory: across ${models} models the skill improved ${gains} of ${tasks} tasks on average ` +
+    `${job}, exploratory: across ${models} models the skill improved ${gains} of ${tasks} tasks on average ` +
       `and made ${losses} worse (${everWorse} worse on any single model), sign test p = ${p.toPrecision(2)}.`,
   );
 }

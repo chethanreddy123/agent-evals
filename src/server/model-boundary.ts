@@ -16,7 +16,8 @@ export class EngineError extends Error {
   }
 }
 const message = z.object({
-  role: z.enum(['system', 'user', 'assistant', 'tool']),
+  // Hermes sends its system text to GPT-5 models as "developer".
+  role: z.enum(['system', 'developer', 'user', 'assistant', 'tool']),
   content: z.string().nullable(),
   tool_call_id: z.string().optional(),
   tool_calls: z
@@ -49,13 +50,15 @@ const chat = z.object({
     .optional(),
 });
 const count = z.number().int().nonnegative();
+/** Any other reason, such as a content filter, means there is no answer to grade. */
+export const usableFinish = (reason: string) => ['stop', 'tool_calls', 'length'].includes(reason);
 export const completion = z.object({
   model: z.string(),
   choices: z
     .array(
       z.object({
         message,
-        finish_reason: z.enum(['stop', 'tool_calls', 'length']),
+        finish_reason: z.string().max(200),
       }),
     )
     .length(1),
@@ -157,7 +160,7 @@ export class ModelBoundary {
       const [system, user] = body.messages;
       if (
         body.model !== agent.model ||
-        system?.role !== 'system' ||
+        !(system?.role === 'system' || system?.role === 'developer') ||
         !system.content ||
         user?.role !== 'user' ||
         user.content !== prompt ||
@@ -211,6 +214,11 @@ export class ModelBoundary {
         reply = choice.message;
       if (response.model !== binding.servedId || reply.role !== 'assistant')
         throw new EngineError('invalid', 'The model server answered as a different model or role.');
+      if (!usableFinish(choice.finish_reason))
+        throw new EngineError(
+          'invalid',
+          `The model ended without a usable answer. Its reason: ${choice.finish_reason.replace(/[^\w .:-]/g, '').slice(0, 60) || 'none'}.`,
+        );
       const calls = reply.tool_calls ?? [];
       if (
         (calls.length && !tools) ||

@@ -36,7 +36,7 @@ const backendSchema = z
         }),
       )
       .min(1)
-      .max(12),
+      .max(32),
   })
   .refine(
     (v) => new Set(v.models.map((m) => m.id)).size === v.models.length,
