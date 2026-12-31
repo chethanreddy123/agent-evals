@@ -82,6 +82,18 @@ export interface Access {
   /** Vertex AI prefixes Google models with their publisher. */
   prefix: string;
   token: () => Promise<string>;
+  /** Azure takes its key in its own header. */
+  azure?: boolean;
+}
+/** The key is only ever sent to a Microsoft host, over HTTPS. */
+function azureUrl(endpoint: string) {
+  const url = URL.canParse(endpoint) ? new URL(endpoint) : undefined;
+  if (
+    url?.protocol !== 'https:' ||
+    !/^[a-z0-9-]+\.(openai|services\.ai|cognitiveservices)\.azure\.com$/.test(url.host)
+  )
+    throw Error('AZURE_OPENAI_ENDPOINT must look like https://your-resource.openai.azure.com');
+  return `${url.origin}/openai/v1`;
 }
 /** Each provider that has credentials. Gemini accepts an API key or a Vertex AI service account. */
 export function configuredProviders(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
@@ -94,6 +106,15 @@ export function configuredProviders(env: NodeJS.ProcessEnv, send: typeof fetch =
     // A malformed header value would be echoed in Node's error message.
     if (value && !/^[\x21-\x7e]+$/.test(value)) throw Error(`${key} contains invalid characters.`);
     if (value) access.set(name, { url, prefix: '', token: async () => value });
+  }
+  // Azure deployments must have the same names as the models.
+  const endpoint = env.AZURE_OPENAI_ENDPOINT?.trim();
+  const azureKey = env.AZURE_OPENAI_KEY?.trim();
+  if (endpoint && azureKey) {
+    if (!/^[\x21-\x7e]+$/.test(azureKey))
+      throw Error('AZURE_OPENAI_KEY contains invalid characters.');
+    const url = azureUrl(endpoint);
+    access.set('openai', { url, prefix: '', token: async () => azureKey, azure: true });
   }
   // Many shells already export Google credentials, so Vertex AI also needs an explicit project.
   const file = env.GOOGLE_APPLICATION_CREDENTIALS?.trim();
@@ -179,7 +200,7 @@ export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as ChatBody;
       const model = enabled.find((m) => m.id === body.model);
       if (!model || !Array.isArray(body.messages) || body.stream !== false) return reply(400, {});
-      const { url, prefix, token } = access.get(model.provider)!;
+      const { url, prefix, token, azure } = access.get(model.provider)!;
       // Stop paying for an answer once the run was cancelled or timed out.
       const closed = new AbortController();
       res.once('close', () => {
@@ -189,7 +210,12 @@ export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
       for (let attempt = 1; ; attempt++) {
         const response = await send(url + '/chat/completions', {
           method: 'POST',
-          headers: { authorization: `Bearer ${await token()}`, 'content-type': 'application/json' },
+          headers: {
+            ...(azure
+              ? { 'api-key': await token() }
+              : { authorization: `Bearer ${await token()}` }),
+            'content-type': 'application/json',
+          },
           body: JSON.stringify({
             ...providerRequest(model, body),
             model: prefix + model.id,

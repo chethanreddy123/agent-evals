@@ -61,9 +61,9 @@ export const cloudModels: CloudModel[] = [
     ? model('gemini', 'gemini-3.8-flash', 'Gemini 3.8 Flash', 0.75, 3.75)
     : model('gemini', 'gemini-3.8-flash', 'Gemini 3.8 Flash', 1.5, 7.5),
 ];
-export const revision = (m: CloudModel) =>
+export const revision = (m: CloudModel, host: string = providers[m.provider].name) =>
   [
-    `${providers[m.provider].name} API`,
+    `${host} API`,
     m.id,
     `${m.effort} reasoning effort`,
     m.temperature === null ? 'provider default temperature' : `temperature ${m.temperature}`,

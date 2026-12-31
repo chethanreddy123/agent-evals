@@ -9,6 +9,8 @@ export async function launchCloud() {
     ...Object.values(providers).map((p) => p.key as string),
     'GOOGLE_APPLICATION_CREDENTIALS',
     'VERTEX_AI_PROJECT_ID',
+    'AZURE_OPENAI_ENDPOINT',
+    'AZURE_OPENAI_KEY',
   ];
   const keys = Object.fromEntries(names.map((name) => [name, process.env[name]?.trim()]));
   const ready = configuredProviders(keys);
@@ -32,7 +34,7 @@ export async function launchCloud() {
       id: m.id,
       servedId: m.id,
       context: m.context,
-      revision: revision(m),
+      revision: revision(m, ready.get(m.provider)?.azure ? 'Azure OpenAI' : undefined),
       inputPerMillion: m.input,
       outputPerMillion: m.output,
     })),

@@ -130,6 +130,27 @@ test('a Vertex service account signs in once and calls the publisher model', asy
   assert.match(calls.at(-1)!, /projects\/example\/locations\/global/);
 });
 
+test('an Azure key goes only to its own Microsoft address', async (t) => {
+  const env = {
+    AZURE_OPENAI_ENDPOINT: 'https://example.openai.azure.com/',
+    AZURE_OPENAI_KEY: 'azure-key',
+    OPENAI_API_KEY: 'other-key',
+  };
+  const { post } = await start(t, env, async (url, init) => {
+    assert.equal(String(url), 'https://example.openai.azure.com/openai/v1/chat/completions');
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get('api-key'), 'azure-key');
+    assert.equal(headers.get('authorization'), null);
+    return Response.json({ ...answer, model: 'gpt-6-luna-2026-10-01' });
+  });
+  assert.equal((await post({ ...body, model: 'gpt-6-luna' })).status, 200);
+  for (const bad of ['http://example.openai.azure.com', 'https://openai.azure.com.example.test'])
+    assert.throws(
+      () => configuredProviders({ ...env, AZURE_OPENAI_ENDPOINT: bad }),
+      /AZURE_OPENAI_ENDPOINT must look like/,
+    );
+});
+
 test('unrelated Google credentials never enable or break another provider', () => {
   const file = '/missing/account.json';
   const names = (env: NodeJS.ProcessEnv) => [...configuredProviders(env).keys()];
