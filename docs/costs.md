@@ -1,12 +1,83 @@
-# Approximate costs
+# LLM and cloud costs
 
-**One full comparison costs about $0.34 on GLM 5.4, and nothing in API fees on the local model.** A full comparison is 24 tasks × 2 configurations × 2 repeats = 96 agent runs, and takes 5 to 10 minutes.
+**One full test costs about $0.37 in LLM fees on GLM 5.4. A small deployment for one team would cost about $36 a month, plus LLM fees.** The LLM fees are measured. The cloud figures are rough estimates from AWS list prices, and nothing runs on AWS today.
 
-The app shows this under **Telemetry**: measured tokens, time and fees for every experiment, what a change does to the fee per 1,000 runs, and an estimate for your next test. Each run's fee is also in the [activity log](operations.md#watch-it).
+A full test is 24 tasks × 2 agents × 2 repeats = 96 agent runs, and took 4 to 10 minutes in our recordings.
+
+## At a glance
+
+| Setup | Cloud per month | LLM per month, on GLM 5.4 | Together |
+| --- | ---: | ---: | ---: |
+| Today: results online, new tests on a laptop | $0 | $0 on the local model | **$0** |
+| One team, 50 full tests a month | about $36 | about $19 | **about $55** |
+| Whole company, 300 full tests a month | about $208 | about $112 | **about $320** |
+
+50 tests is one every night and 20 more. 300 tests is about ten a day.
+
+## LLM costs
+
+This is the average measured fee of one full skill or memory test, and what a month would cost. Appointment tests are a little cheaper than online store tests, because their instructions are shorter: about $0.33 against $0.41 on GLM 5.4.
+
+| Model | One full test | 50 a month | 300 a month | 1,000 a month |
+| --- | ---: | ---: | ---: | ---: |
+| GPT-6 Luna | $0.03 | $1.50 | $9.02 | $30 |
+| GPT-5.4 mini | $0.24 | $12 | $72 | $240 |
+| GLM 5.3 | $0.36 | $18 | $107 | $358 |
+| GLM 5.4 | $0.37 | $19 | $112 | $374 |
+| Gemini 4 Hydrogen | $0.50 | $25 | $149 | $495 |
+| Gemini 3.8 Flash * | $0.52 | $26 | $156 | $518 |
+| GPT-6.1 Sol | $0.58 | $29 | $175 | $583 |
+| GPT-5.6 Terra | $0.60 | $30 | $179 | $596 |
+| Qwen3 4B, on a laptop | $0 | $0 | $0 | $0 |
+
+\* At the price from 1 January 2027, which is double the introductory price we paid.
+
+- **A quick test** with 2 tasks and 4 runs costs a cent or two on GLM 5.4 or Gemini 4 Hydrogen, and less on GPT-6 Luna.
+- **Tools cost more.** The to-do list test used $0.58 on GLM 5.4, because every use adds a model call.
+- **The app keeps costs in check.** It shows an estimate before you start. `EVAL_BUDGET_USD` caps one test and `EVAL_DAILY_BUDGET_USD` caps a day. See the [operating guide](operations.md).
+
+## Cloud costs
+
+AWS, US East, on-demand, 730 hours a month. Models are called through their providers, so the server needs no GPU. One Hermes run needed about 160 MB of memory at its peak, measured on a Mac.
+
+### One team
+
+One server with SQLite, behind the sign-in proxy your company already has.
+
+| Part | Price | Per month |
+| --- | --- | ---: |
+| Server, 2 vCPU and 4 GB (EC2 t3.medium) | $0.0416 an hour | $30.37 |
+| Disk, 30 GB (EBS gp3) | $0.08 per GB | $2.40 |
+| Public IP address | $0.005 an hour | $3.65 |
+| **Total** | | **$36** |
+
+### Whole company
+
+Two servers share one Postgres queue. If one server stops, the other finishes its work.
+
+| Part | Price | Per month |
+| --- | --- | ---: |
+| Two servers, 2 vCPU and 4 GB each (EC2 t3.medium) | $0.0416 an hour each | $60.74 |
+| Two disks, 30 GB each (EBS gp3) | $0.08 per GB | $4.80 |
+| Postgres with a standby copy (RDS db.t4g.medium, Multi-AZ) | $0.129 an hour | $94.17 |
+| Database storage, 50 GB (gp3, Multi-AZ) | $0.23 per GB | $11.50 |
+| Load balancer | $0.0225 an hour | $16.43 |
+| Load balancer traffic, about 1 unit | $0.008 an hour | $5.84 |
+| Four public IP addresses | $0.005 an hour each | $14.60 |
+| **Total** | | **$208** |
+
+- **Cheaper start:** a smaller database (db.t4g.small, Multi-AZ) saves about $47 a month.
+- **Storage is small.** One full test takes about 0.2 MB, so 1,000 tests take about 200 MB.
+- **Your own GPU rarely pays off here.** One GPU server (EC2 g5.xlarge) costs about $734 a month before any run. That pays for about 2,000 full tests on GLM 5.4.
+- **The public results page** is a static file on Vercel's free plan, which is only for personal, non-commercial use. A company would need the Pro plan, from $20 a month.
+
+### Not included
+
+Tax, support plans, log storage, data transfer, a NAT gateway, and any discount for a longer commitment. Add 20 to 30% to be safe. The largest cost is people: writing good tasks and checking failures takes far more time than the runs.
 
 ## What was measured
 
-Token counts come from each provider's response and are stored with every run. Fees are those tokens multiplied by the list price. Run `npm run evidence` to recalculate them.
+Token counts come from each provider's response and are stored with every run. Fees are those tokens multiplied by the list price. Run `npm run evidence` to recalculate them. The app shows the same numbers under **Telemetry**, and each run's fee is in the [activity log](operations.md#watch-it).
 
 | Comparison | Input tokens | Output tokens | Time | Estimated fee |
 | --- | ---: | ---: | ---: | ---: |
@@ -38,6 +109,8 @@ Token counts come from each provider's response and are stored with every run. F
 
 List prices were checked on 27 December 2026, and the OpenAI ones on 31 December 2026. Gemini 3.8 Flash is at an introductory price until 31 December 2026 and doubles on 1 January 2027. New experiments use the new price from that day. These figures charge cached input at the full price, so they are slightly high. They are estimates, not invoices. Setup checks and three unfinished comparisons are not in the table. Those three used about $0.95 together.
 
+On the laptop, the local model needs a 2.3 GB download and 5 to 10 minutes per test. At an assumed 40 W and $0.25 per kWh, that is about $0.001 of electricity.
+
 ## Estimate your own
 
 ```
@@ -55,9 +128,6 @@ On GLM, a run uses about 2,200 input tokens without the skill and 2,500 with it,
 
 The flagship column assumes GLM's token counts. A model that reasons more will cost more.
 
-## Costs outside model fees
+## Sources
 
-- **Hosting:** none. The app, database and Hermes run on your computer.
-- **Local model:** no fee, a 2.3 GB download, and about 5 minutes per comparison on a 16 GB M1 Pro. At an assumed 40 W and $0.25 per kWh, that is under $0.001 of electricity.
-- **Storage:** about 0.2 MB per comparison.
-- **People:** writing good tasks and checking failures takes far more time than the runs. This is the real cost of a trustworthy evaluation, and it is not estimated here.
+Cloud prices were read on 31 December 2026 from AWS's published price lists: [EC2](https://aws.amazon.com/ec2/pricing/on-demand/), [EBS](https://aws.amazon.com/ebs/pricing/), [RDS for PostgreSQL](https://aws.amazon.com/rds/postgresql/pricing/), [load balancers](https://aws.amazon.com/elasticloadbalancing/pricing/) and [IP addresses](https://aws.amazon.com/vpc/pricing/). Vercel: [pricing](https://vercel.com/pricing). Model prices are in [one table](../scripts/cloud-models.mts).

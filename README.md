@@ -272,7 +272,7 @@ They concentrate on what would make a verdict wrong:
 | Assumptions | [assumptions.md](docs/assumptions.md) | |
 | Design document | [design.md](docs/design.md) | |
 | Known limits | [limitations.md](docs/limitations.md) | |
-| Approximate costs | [costs.md](docs/costs.md), [Telemetry.vue](src/client/Telemetry.vue) | **Telemetry** in the menu. `npm run evidence` recalculates fees |
+| Approximate costs | [LLM and cloud costs](docs/costs.md), [Telemetry.vue](src/client/Telemetry.vue) | **Telemetry** in the menu. `npm run evidence` recalculates fees |
 | Production-grade code | [operations.md](docs/operations.md), [api.test.ts](test/api.test.ts) | `npm run verify`, then `npm run test:browser` |
 | One real experiment | [results.md](docs/results.md), [evidence](evidence/) | `npm run evidence` regrades every stored answer |
 | Video | [demo.mp4](docs/demo.mp4), [transcript](docs/walkthrough.md) | |
