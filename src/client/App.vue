@@ -14,6 +14,8 @@ import {
   Activity,
   SlidersHorizontal,
   ListChecks,
+  ShoppingBag,
+  CalendarDays,
   ChartNoAxesCombined,
   ScanSearch,
   Check,
@@ -52,6 +54,7 @@ import Sheet from './Sheet.vue';
 import Method from './Method.vue';
 import mark from './mark.svg?inline';
 import quickCheck from '../../sample/quick-check.json';
+import storeSupport from '../../sample/store-support.json';
 
 const embedded = document.getElementById('recording')?.textContent;
 type Recording = { run: Experiment; sha256: string };
@@ -309,10 +312,12 @@ const taskSets = computed(() => {
   if (!library.value) return [];
   const { sample, health } = library.value;
   const quick = specSchema.parse(quickCheck);
-  // Like the full sample, it uses a connected model when its own is not available.
+  const store = specSchema.parse(storeSupport);
+  // Like the appointment sample, they use a connected model when their own is not available.
   const [model] = health.enabledModels;
-  for (const side of sides)
-    if (model && !health.enabledModels.includes(quick[side].model)) quick[side].model = model;
+  for (const set of [quick, store])
+    for (const side of sides)
+      if (model && !health.enabledModels.includes(set[side].model)) set[side].model = model;
   return [
     {
       title: 'Quick test',
@@ -321,10 +326,16 @@ const taskSets = computed(() => {
       about: 'Good to try it out, too small to prove a change.',
     },
     {
-      title: 'Use sample tasks',
-      icon: ListChecks,
+      title: 'Appointment desk',
+      icon: CalendarDays,
       spec: sample,
-      about: 'Appointment requests, with and without a routing skill.',
+      about: 'Texts about bookings, with and without a skill.',
+    },
+    {
+      title: 'Online store',
+      icon: ShoppingBag,
+      spec: store,
+      about: 'Messages about orders and refunds, with and without a skill.',
     },
   ].map((set) => ({
     ...set,

@@ -230,7 +230,7 @@ test('reject duplicate keys, allow correction and stop new inference in review m
 }) => {
   await open(page);
   await button(page, 'New experiment').click();
-  await button(page, /Use sample tasks/).click();
+  await button(page, /^Appointment desk/).click();
   await page.getByLabel('Expected JSON object').fill('{"write":false,"write":true}');
   await button(page, 'Continue to agents').click();
   await expect(page.getByRole('alert')).toContainText('unique');
@@ -672,7 +672,7 @@ test('a new user is led to a first experiment and to the recorded results', asyn
   await page.keyboard.press('Escape');
   // One clear action. The top bar does not repeat it on this page.
   await button(page, 'New experiment').click();
-  await expect(page.getByRole('dialog')).toContainText('Use sample tasks');
+  await expect(page.getByRole('dialog')).toContainText('Appointment desk');
   await page.keyboard.press('Escape');
   await button(page, 'Open the recorded results').click();
   await expect(page.locator('h1')).toHaveText('Recorded results');
@@ -962,9 +962,15 @@ test('a quick test runs two tasks without a file to import', async ({ page }) =>
   await page.goto('/#recorded');
   await button(page, 'New experiment').click();
   const choices = page.locator('.choice-list button b');
-  await expect(choices).toHaveText(['Quick test', 'Use sample tasks', 'Start blank']);
+  await expect(choices).toHaveText([
+    'Quick test',
+    'Appointment desk',
+    'Online store',
+    'Start blank',
+  ]);
   await expect(button(page, /^Quick test/)).toContainText('2 tasks, 4 runs.');
-  await expect(button(page, /^Use sample tasks/)).toContainText('24 tasks, 96 runs.');
+  await expect(button(page, /^Appointment desk/)).toContainText('24 tasks, 96 runs.');
+  await expect(button(page, /^Online store/)).toContainText('24 tasks, 96 runs.');
   await noMajorAccessibilityIssues(page);
   await button(page, /^Quick test/).click();
   await expect(page.getByLabel('Experiment name')).toHaveValue('Two requests · live check');

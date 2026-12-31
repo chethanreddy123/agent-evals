@@ -60,6 +60,9 @@ const cards = computed(() =>
   </div>
   <section v-if="desk.length > 1" class="learned" aria-labelledby="learned-title">
     <h2 id="learned-title">Key findings</h2>
+    <p v-if="store.length" class="group-note">
+      From the {{ desk.length }} appointment desk comparisons.
+    </p>
     <div class="takeaways">
       <article v-for="c in cards" :key="c.factor" class="card">
         <span class="tag lilac">{{ factorName[c.factor] }}</span>
