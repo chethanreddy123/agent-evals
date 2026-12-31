@@ -50,3 +50,4 @@ Both tests, [skill](../sample/store-support.json) and [memory](../sample/store-s
 - Skill across models: tasks up and down are averaged per task over the five models, as for the appointment desk. This was decided here, before the runs.
 - A stop at $4 of estimated fees per provider protects against mistakes. The expected total is about $3.
 - OpenAI is included only if a working key is added. No OpenAI result is claimed without one.
+- Added before any OpenAI request: GPT-6 Luna runs both tests. GPT-6.3 Astra runs only the skill test, because it costs about $3 per test. Both use the provider's default temperature, low reasoning effort and up to 8,192 output tokens per call.
