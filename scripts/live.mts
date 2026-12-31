@@ -165,9 +165,12 @@ export async function launch() {
     console.error('MLX could not start', e.message);
     process.exitCode = 1;
   });
-  process.once('exit', () => {
+  const stop = () => {
     if (child.exitCode === null) child.kill();
-  });
+  };
+  process.once('exit', stop);
+  // A stop signal ends this process without an "exit" event, and the model would keep running.
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, stop);
   let ready = false;
   for (
     let n = 0;
