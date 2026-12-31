@@ -58,8 +58,8 @@ The last row. The customer only asked for messages to stop, the rule was loaded,
 
 - **Skill: the pass rate rose on every model we tried.** Between three and seven tasks improved on each model, and none got worse on any of them. The gain is large enough to be proven on GLM 5.4 and Gemini 4 Hydrogen. On the other three it points the same way, but too few tasks changed.
 - **Model: not proven.** Moving from GLM 5.4 to GLM 5.3 improved three tasks and hurt one. That is too few changes to call.
-- **Memory: no sign of a gain.** A short version of the desk rules, stored as Hermes memory, improved three tasks and hurt four. The wording is shorter than the skill, so this does not show that skills work better than memory in general.
-- **Tools: slower and more expensive, with no proven gain.** The agent used its task list in 46 of 48 runs. Median time went from 3.4 to 6.6 seconds and fees from $0.16 to $0.42. Three tasks improved and one got worse.
+- **Memory: no sign of a gain.** A short version of the desk rules, stored as Hermes memory, improved three tasks and hurt four. The wording is shorter than the skill, and it stores rules, which belong in a skill. Memory is meant for facts from earlier contact. So this shows little about memory itself. The [online store test](second-domain.md#memory-test) stores only facts.
+- **Tools: slower and more expensive, with no proven gain.** The instructions, which are the same for both agents, ask for the task list to be used once if there is one. The agent did so in 46 of 48 runs. A one-message task needs little planning, so this is not a test of tools in general. Median time went from 3.4 to 6.6 seconds and fees from $0.16 to $0.42. Three tasks improved and one got worse.
 
 ### Checking the skill across models
 
@@ -68,6 +68,8 @@ The skill was tested on five models. Averaged over all of them, 14 of the 24 tas
 ### How much do results move by chance?
 
 GLM 5.4 without any change was measured three times with identical settings and passed 35, 36 and 34 of 48 runs. GLM 5.3 was measured twice and passed 38 and 41. Gemini 3.8 Flash passed 43 of 46 in the unfinished attempt and 39 of 48 in the rerun. A difference of a few runs can therefore be chance.
+
+The [online store](second-domain.md) is a second job with its own tasks. Its two comparisons are reported separately, because scores on different tasks cannot be compared.
 
 ## How it was run
 
@@ -81,7 +83,7 @@ GLM 5.4 without any change was measured three times with identical settings and 
 ## What this does not show
 
 - It does not show how often these mistakes happen with real customers. The tasks are fictional and deliberately difficult.
-- Eight comparisons were run and the p-values are not corrected for that. With a strict correction (Holm), the smallest p-value becomes 0.13, so no single comparison would count as proven on its own. The stronger evidence is that the skill never made a task worse on any of the five models.
+- Eight comparisons were run on this task set and the p-values are not corrected for that. With a strict correction (Holm), the smallest p-value becomes 0.13, so no single comparison would count as proven on its own. The stronger evidence is that the skill never made a task worse on any of the five models.
 - The skill was written for the same policy the tasks test. The result shows that the rules reach the model and are mostly followed. It does not show that a skill works better than putting the same rules in the prompt.
 - Pass rates of different providers come from separate runs. Use them to choose what to test next, not to rank models.
 

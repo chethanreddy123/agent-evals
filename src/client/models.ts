@@ -16,6 +16,10 @@ export const known: Record<string, { name: string; maker: string; logo: string; 
       local: true,
     },
   };
+/** Recorded with the online store tasks. A recording never changes, so its ID is fixed. */
+const store = ['08c8f3a8-147e-40bd-aea9-57e80bf109e1', '9b18557d-a5fe-42f6-bb4b-3238d762ac07'];
+export const isStore = ({ id }: { id: string }) => store.includes(id);
+
 export const modelName = (id: string) => known[id]?.name ?? id;
 /** Known models keep the order above. Any other model comes last. */
 export const modelPlace = (id: string) => {

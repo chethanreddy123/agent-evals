@@ -62,4 +62,4 @@ The three groups are our own breakdown, not a platform verdict:
 - It says nothing about larger models. Only the small local model was tested.
 - The tasks are invented, difficult on purpose and written by one author. They do not show how often mistakes happen with real customers.
 
-To check both recordings, run `npm run build:server`, then `node dist/scripts/verify.mjs evidence/store-support/*.json`. They are separate from the eight comparisons in [Results](results.md).
+To check both recordings, run `npm run build:server`, then `node dist/scripts/verify.mjs evidence/store-support/*.json`. The app shows them under **Recorded results**, apart from the eight comparisons in [Results](results.md).

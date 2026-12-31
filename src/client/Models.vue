@@ -4,15 +4,16 @@ import { ArrowRight, ChevronRight, Cpu, Scale } from '@lucide/vue';
 import type { ListEntry, Summary } from '../shared/contract.js';
 import { sides } from '../shared/contract.js';
 import { answers, factorName, rate, time } from './ui.js';
-import { known, modelPlace } from './models.js';
+import { isStore, known, modelPlace } from './models.js';
 
 const props = defineProps<{ entries: ListEntry[] }>();
 defineEmits<{ open: [id: string] }>();
 type Finished = ListEntry & { summary: Summary };
 const factors = ['skill', 'model', 'memory', 'tools'];
 const first = (e: Finished) => factors.indexOf(e.summary.factors[0] ?? 'tools');
+// Scores are compared on the same tasks only, so the online store is left out.
 const recorded = computed(() =>
-  props.entries.filter((e): e is Finished => e.sample && e.summary !== null),
+  props.entries.filter((e): e is Finished => e.sample && e.summary !== null && !isStore(e)),
 );
 const models = computed(() => {
   const ids = new Set(recorded.value.flatMap((e) => sides.map((s) => e.summary[s].model)));

@@ -31,6 +31,11 @@
 .overview-group {
   margin-top: 26px;
 }
+.group-note {
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
 .comparisons {
   margin-top: 13px;
   overflow: hidden;

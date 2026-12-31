@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { ListEntry, Summary } from '../shared/contract.js';
 import { answers, diff, factorName, format } from './ui.js';
+import { isStore } from './models.js';
 import Comparisons from './Comparisons.vue';
 const props = defineProps<{ entries: ListEntry[] }>();
 defineEmits<{ open: [id: string] }>();
@@ -14,6 +15,9 @@ const recorded = computed(() =>
     .filter((e): e is Finished => e.sample && e.summary !== null)
     .sort((a, b) => order(a) - order(b)),
 );
+// Different tasks give different scores, so the two jobs are never added up.
+const desk = computed(() => recorded.value.filter((e) => !isStore(e)));
+const store = computed(() => recorded.value.filter(isStore));
 const runs = computed(() => recorded.value.reduce((sum, e) => sum + e.total, 0));
 const slower = ({ time }: Summary) =>
   time && time.baseline > 0 && time.candidate / time.baseline >= 1.5
@@ -21,7 +25,7 @@ const slower = ({ time }: Summary) =>
     : '';
 const cards = computed(() =>
   factors.flatMap((factor) => {
-    const all = recorded.value.filter(
+    const all = desk.value.filter(
       (e) => e.summary.factors.length === 1 && e.summary.factors[0] === factor,
     );
     if (!all.length) return [];
@@ -50,11 +54,11 @@ const cards = computed(() =>
     <h1>Recorded results</h1>
     <p>
       {{ recorded.length }} comparisons that ran earlier with real Hermes sessions,
-      {{ format(runs) }} runs in total. Each tests one change to an agent that answers appointment
-      texts, and is kept here as an example and as evidence.
+      {{ format(runs) }} runs in total. Each tests one change to an agent, and is kept here as an
+      example and as evidence.
     </p>
   </div>
-  <section v-if="recorded.length > 1" class="learned" aria-labelledby="learned-title">
+  <section v-if="desk.length > 1" class="learned" aria-labelledby="learned-title">
     <h2 id="learned-title">Key findings</h2>
     <div class="takeaways">
       <article v-for="c in cards" :key="c.factor" class="card">
@@ -66,9 +70,19 @@ const cards = computed(() =>
   </section>
   <section class="overview-group">
     <h2>
-      Recorded comparisons <span class="count">{{ recorded.length }}</span>
+      Appointment desk <span class="count">{{ desk.length }}</span>
     </h2>
-    <Comparisons :entries="recorded" @open="$emit('open', $event)" />
+    <Comparisons :entries="desk" @open="$emit('open', $event)" />
+  </section>
+  <section v-if="store.length" class="overview-group">
+    <h2>
+      Online store <span class="count">{{ store.length }}</span>
+    </h2>
+    <p class="group-note">
+      A second job with its own 24 tasks per test, on the small local model. Do not compare these
+      scores with the ones above.
+    </p>
+    <Comparisons :entries="store" @open="$emit('open', $event)" />
   </section>
   <p class="reading">
     <b>p</b> asks: if the change did nothing, how often would we see a split at least this uneven?

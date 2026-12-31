@@ -3,6 +3,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { offlineReport } from '../src/server/report.js';
+import { allEvidence } from '../src/server/store.js';
 import type { Experiment, Library, ListEntry } from '../src/shared/contract.js';
 const source = JSON.parse(readFileSync('evidence/experiment.json', 'utf8')) as {
   run: Experiment;
@@ -261,6 +262,11 @@ const studies = existsSync('evidence/studies')
       .filter((name) => name.endsWith('.json'))
       .map((name) => JSON.parse(readFileSync('evidence/studies/' + name, 'utf8')) as typeof source)
   : [];
+/** What the server loads, with the online store as the second job. */
+const everyRun = allEvidence().map(
+  (path) => (JSON.parse(readFileSync(path, 'utf8')) as typeof source).run,
+);
+const recordings = everyRun.length;
 
 test('preview a write guard and turn the misses into a regression set', async ({ page }) => {
   const study = studies.find((s) => s.run.spec.name === 'Skill on GLM 5.4');
@@ -305,7 +311,7 @@ test('the overview answers each comparison and leads to its runs', async ({ page
   await page.goto('/#recorded');
   const rows = page.locator('.comparison');
   await expect(page.locator('h1')).toHaveText('Recorded results');
-  await expect(rows).toHaveCount(studies.length + 1);
+  await expect(rows).toHaveCount(recordings);
   await noMajorAccessibilityIssues(page);
   for (const { run } of studies) {
     const passed = run.cells.filter((c) => c.side === 'candidate' && c.score?.pass).length;
@@ -318,12 +324,12 @@ test('the overview answers each comparison and leads to its runs', async ({ page
   await expect(page.locator('.tasks tbody tr')).toHaveCount(target.spec.tasks.length);
   await expect(page.locator('h1')).toBeFocused();
   await button(page, 'All comparisons').click();
-  await expect(rows).toHaveCount(studies.length + 1);
+  await expect(rows).toHaveCount(recordings);
   // The browser's own Back and Forward buttons move between the two pages.
   await page.goBack();
   await expect(page.locator('h1')).toHaveText(target.spec.name);
   await page.goBack();
-  await expect(rows).toHaveCount(studies.length + 1);
+  await expect(rows).toHaveCount(recordings);
 });
 
 test('the overview explains every recorded result and names each hold', async ({ page }) => {
@@ -339,6 +345,11 @@ test('the overview explains every recorded result and names each hold', async ({
   await expect(row('Skill on GLM 5.3')).toContainText('5 up, 0 down. Too few changes, needs 6.');
   await expect(row('Skill on Gemini 4 Hydrogen')).toContainText('None missed');
   await expect(row('Memory on GLM 5.4')).toContainText('3 up, 4 down. Tasks went both ways.');
+  // The second job has other tasks, so it is listed apart and left out of the key findings.
+  const store = page.locator('.overview-group').filter({ hasText: 'Online store' });
+  await expect(store.locator('.comparison')).toHaveCount(2);
+  await expect(store).toContainText('Do not compare these scores with the ones above.');
+  await expect(store).toContainText('4 up, 3 down. Tasks went both ways.');
 });
 
 test('removing the safety flags in a rescore cannot clear a release', async ({ page }) => {
@@ -412,13 +423,13 @@ test('an unsafe answer shows the broken rule, copies as JSON and closes with Bac
 test('one offline report holds every comparison', async ({ page }, testInfo) => {
   test.skip(!studies.length, 'Only one recorded comparison');
   const file = testInfo.outputPath('all.html');
-  writeFileSync(file, offlineReport([source.run, ...studies.map((s) => s.run)]));
+  writeFileSync(file, offlineReport(everyRun));
   await page.goto(pathToFileURL(file).href);
-  await expect(page.locator('.comparison')).toHaveCount(studies.length + 1);
+  await expect(page.locator('.comparison')).toHaveCount(recordings);
   await page.locator('.comparison').filter({ hasText: source.run.spec.name }).click();
   await expect(page.locator('.tasks tbody tr')).toHaveCount(24);
   await page.goBack();
-  await expect(page.locator('.comparison')).toHaveCount(studies.length + 1);
+  await expect(page.locator('.comparison')).toHaveCount(recordings);
 });
 
 for (const width of [360, 768, 1360]) {
@@ -496,7 +507,7 @@ test('the Telemetry page adds up to the recorded evidence and estimates a new te
   await expect(page).toHaveURL(/#telemetry$/);
   const tiles = page.locator('.tiles dd:not(.detail)');
   await expect(tiles.nth(0)).toHaveText('$2.56');
-  await expect(tiles.nth(1)).toHaveText('768');
+  await expect(tiles.nth(1)).toHaveText('960');
   const glm = page.getByRole('row').filter({ hasText: 'Skill on GLM 5.4' });
   await expect(glm).toContainText('227,144');
   await expect(glm).toContainText('4,777');
@@ -535,7 +546,7 @@ const homeHints = {
 test('a hint opens by hover and from the keyboard, and closes with Escape', async ({ page }) => {
   test.skip(!studies.length, 'Only one recorded comparison');
   await page.goto('/#recorded');
-  const verdict = page.getByRole('button', { name: 'About verdict' });
+  const verdict = page.getByRole('button', { name: 'About verdict' }).first();
   await expect(verdict).toHaveAccessibleDescription(/Below 0\.05 counts\.$/);
   await expect(hint(page)).toHaveCount(0);
 
@@ -554,7 +565,7 @@ test('a hint opens by hover and from the keyboard, and closes with Escape', asyn
   await page.mouse.move(1, 1);
   await expect(hint(page)).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'About before and after' }).focus();
+  await page.getByRole('button', { name: 'About before and after' }).first().focus();
   for (const text of Object.values(homeHints).slice(1)) {
     await page.keyboard.press('Tab');
     await expect(hint(page)).toHaveCount(1);
@@ -610,7 +621,8 @@ test.describe('on a touch screen', () => {
       await page.setViewportSize({ width, height: 844 });
       await page.goto('/#recorded');
       for (const [name, text] of Object.entries(homeHints)) {
-        const icon = page.getByRole('button', { name });
+        // Each list of comparisons has the same hints.
+        const icon = page.getByRole('button', { name }).first();
         const size = (await icon.boundingBox())!;
         expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(24);
         await icon.tap();
@@ -714,7 +726,7 @@ test('the first page lists my experiments, newest first, in every state', async 
   await noMajorAccessibilityIssues(page);
   // The recorded results stay on their own page.
   await button(page, 'Recorded results').click();
-  await expect(rows).toHaveCount(studies.length + 1);
+  await expect(rows).toHaveCount(recordings);
   await expect(page.locator('main')).not.toContainText('Finished one');
 });
 
@@ -772,12 +784,12 @@ test('the read-only site starts with the recorded results and keeps its place', 
   page,
 }) => {
   test.skip(!studies.length, 'Only one recorded comparison');
-  const html = offlineReport([source.run, ...studies.map((s) => s.run)], 'Agent Evals');
+  const html = offlineReport(everyRun, 'Agent Evals');
   await page.route('http://site.test/', (route) =>
     route.fulfill({ contentType: 'text/html', body: html }),
   );
   await page.goto('http://site.test/');
-  await expect(page.locator('.comparison')).toHaveCount(studies.length + 1);
+  await expect(page.locator('.comparison')).toHaveCount(recordings);
   await noMajorAccessibilityIssues(page);
   // Nothing here can run, so nothing offers to.
   for (const name of ['Experiments', 'New experiment', 'No model'])

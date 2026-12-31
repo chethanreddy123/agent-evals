@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { digest, verifyRecording } from '../src/server/protocol.js';
-import { recordedEvidence } from '../src/server/store.js';
+import { allEvidence, recordedEvidence } from '../src/server/store.js';
 import { acrossModels, compare, metrics } from '../src/shared/analysis.js';
 import type { Experiment } from '../src/shared/contract.js';
 
@@ -15,7 +15,8 @@ const onlySkillChanged = ({ spec: { baseline, candidate } }: Experiment) =>
 const percent = (n: number | null) => (n === null ? '—' : (n * 100).toFixed(1) + '%');
 let runs = 0;
 const skillRuns: Experiment[] = [];
-const table = (asked.length ? asked : recordedEvidence()).map((path) => {
+const desk = new Set(recordedEvidence());
+const table = (asked.length ? asked : allEvidence()).map((path) => {
   const data = JSON.parse(readFileSync(path, 'utf8')) as { run: Experiment; sha256: string };
   assert.equal(digest(data.run), data.sha256, `Evidence digest does not match: ${path}`);
   // Regrades every stored answer and checks pairing, sessions, tokens and loaded settings.
@@ -23,7 +24,8 @@ const table = (asked.length ? asked : recordedEvidence()).map((path) => {
   const { rows, ...stats } = compare(data.run);
   const usage = [metrics(data.run, 'baseline'), metrics(data.run, 'candidate')];
   runs += data.run.cells.length;
-  if (onlySkillChanged(data.run)) skillRuns.push(data.run);
+  // Only comparisons on the same tasks can be added up.
+  if (desk.has(path) && onlySkillChanged(data.run)) skillRuns.push(data.run);
   if (asked.length)
     console.log(
       JSON.stringify(

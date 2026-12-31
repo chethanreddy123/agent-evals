@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { createApplication } from './app.js';
 import { Settings } from './settings.js';
-import { openStore, recordedEvidence } from './store.js';
+import { allEvidence, openStore } from './store.js';
 import { Hermes } from './hermes.js';
 import { Coordinator } from './coordinator.js';
 
@@ -9,7 +9,7 @@ process.umask(0o077);
 const settings = new Settings();
 // From here on only the settings hold the database password.
 delete process.env.DATABASE_URL;
-const store = await openStore(settings, recordedEvidence());
+const store = await openStore(settings, allEvidence());
 const coordinator = new Coordinator(settings, store, new Hermes(settings));
 try {
   const app = await createApplication(coordinator, settings.port, settings.shared);

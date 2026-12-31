@@ -18,7 +18,9 @@ Token counts come from each provider's response and are stored with every run. F
 | Skill · Qwen3 4B, local | 229,396 | 1,304 | 4 min 57 s | $0 |
 | Memory · GLM 5.4 | 219,800 | 4,529 | 5 min 53 s | $0.33 |
 | Tools · GLM 5.4 | 371,203 | 14,355 | 8 min 25 s | $0.58 |
-| **All 8 comparisons, 768 runs** | | | | **$2.56** |
+| Skill · online store, Qwen3 4B, local | 259,492 | 1,504 | 6 min 27 s | $0 |
+| Memory · online store, Qwen3 4B, local | 318,856 | 1,532 | 9 min 9 s | $0 |
+| **All 10 comparisons, 960 runs** | | | | **$2.56** |
 
 List prices were checked on 27 December 2026. Gemini 3.8 Flash is at an introductory price until 31 December 2026 and doubles on 1 January 2027. New experiments use the new price from that day. These figures charge cached input at the full price, so they are slightly high. They are estimates, not invoices. Setup checks and one unfinished comparison are not in the table. The unfinished one used about $0.23.
 

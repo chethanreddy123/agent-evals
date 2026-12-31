@@ -127,16 +127,20 @@ export async function openStore(
   return new SqliteStore(data, recordings);
 }
 
-/** Recorded evidence shipped with the repository, in a stable order. */
-export function recordedEvidence(root = 'evidence'): string[] {
-  const studies = join(root, 'studies');
-  return [
-    join(root, 'experiment.json'),
-    ...(existsSync(studies) ? readdirSync(studies).sort() : [])
-      .filter((name) => name.endsWith('.json'))
-      .map((name) => join(studies, name)),
-  ];
-}
+const recordingsIn = (folder: string) =>
+  (existsSync(folder) ? readdirSync(folder).sort() : [])
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => join(folder, name));
+/** The appointment desk comparisons, all on the same 24 tasks, in a stable order. */
+export const recordedEvidence = (root = 'evidence') => [
+  join(root, 'experiment.json'),
+  ...recordingsIn(join(root, 'studies')),
+];
+/** Every recording the app shows. The online store is a second job with its own tasks. */
+export const allEvidence = (root = 'evidence') => [
+  ...recordingsIn(join(root, 'store-support')),
+  ...recordedEvidence(root),
+];
 /** Supplied evidence is checked on every start and can never be edited. */
 export function readRecording(path: string) {
   const data = JSON.parse(readFileSync(path, 'utf8')) as { sha256: string; run: Experiment };

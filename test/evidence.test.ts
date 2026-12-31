@@ -6,7 +6,7 @@ import { acrossModels, compare, metrics, outcome, representative } from '../src/
 import { diagnose, fieldChecks } from '../src/shared/diagnostics.js';
 import { verifyRecording, digest } from '../src/server/protocol.js';
 import { readSpec } from '../src/server/settings.js';
-import { recordedEvidence } from '../src/server/store.js';
+import { allEvidence, recordedEvidence } from '../src/server/store.js';
 
 const data = JSON.parse(readFileSync('evidence/experiment.json', 'utf8')) as {
   sha256: string;
@@ -61,6 +61,28 @@ test('the main result and every other recording reproduce from the original resp
   const skill = acrossModels(runs.filter((r) => /^Skill on|^Appointment/.test(r.spec.name)));
   assert.equal(skill.losses, 0);
   assert.equal(skill.p, 2 / 2 ** skill.gains);
+});
+
+test('the second job uses its own locked tasks and gives memory only facts', () => {
+  const [memory, skill] = allEvidence()
+    .filter((path) => !recordedEvidence().includes(path))
+    .map((path) => JSON.parse(readFileSync(path, 'utf8')) as typeof data);
+  for (const [recording, sample] of [
+    [skill!, 'sample/store-support.json'],
+    [memory!, 'sample/store-support-memory.json'],
+  ] as const) {
+    assert.equal(digest(recording.run), recording.sha256);
+    assert.ok(verifyRecording(recording.run));
+    assert.equal(recording.run.cells.length, 96);
+    assert.deepEqual(recording.run.spec, readSpec(sample));
+    assert.equal(compare(recording.run).verdict, 'inconclusive');
+  }
+  // The rules are the same on both sides, so memory is the only difference.
+  const { baseline, candidate } = memory!.run.spec;
+  assert.equal(candidate.skill, baseline.skill);
+  assert.equal(baseline.memory, '');
+  for (const { side, trace } of memory!.run.cells)
+    assert.ok(trace!.steps.every((step) => step.memoryLoaded === (side === 'candidate')));
 });
 
 test('the short demo uses separate sessions and only the two stated examples', () => {

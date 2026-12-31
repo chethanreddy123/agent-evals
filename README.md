@@ -12,7 +12,7 @@
 <p align="center">
   <a href="src/server/app.ts"><img alt="API: NestJS" src="https://img.shields.io/badge/API-NestJS-145eef"></a>
   <a href="src/client/App.vue"><img alt="App: Vue 3" src="https://img.shields.io/badge/App-Vue%203-145eef"></a>
-  <a href="evidence/"><img alt="Evidence: 768 recorded agent runs" src="https://img.shields.io/badge/Evidence-768%20agent%20runs-087854"></a>
+  <a href="evidence/"><img alt="Evidence: 960 recorded agent runs" src="https://img.shields.io/badge/Evidence-960%20agent%20runs-087854"></a>
 </p>
 
 <p align="center">
@@ -50,7 +50,7 @@ What I added, because a higher score is not the same as safe to release:
 - [x] **A retest set.** One click turns the failures into the next experiment
 - [x] **[Telemetry.](docs/images/telemetry.png)** Tokens, time and fees of every run, and an estimate before you spend
 - [x] **[A Models page.](docs/images/models.png)** All five models, each with and without the skill
-- [x] **Evidence you can recheck.** `npm run evidence` grades all 768 stored answers again
+- [x] **Evidence you can recheck.** `npm run evidence` grades all 960 stored answers again
 
 What a team needs to [run it every day](docs/operations.md):
 
@@ -75,8 +75,8 @@ npm start
 ```
 
 Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locked dependencies and builds the app. Open
-**Recorded results** in the menu to see eight finished comparisons, with every answer and trace. **No Node?** Open `OPEN_RESULTS.html` from the submitted ZIP. It works offline
-and shows the submitted version. To run your own, see [Run your own comparison](#run-your-own-comparison).
+**Recorded results** in the menu to see ten finished comparisons, with every answer and trace. **No Node?** Open
+`OPEN_RESULTS.html` from the submitted ZIP. It works offline and shows the submitted version. To run your own, see [Run your own comparison](#run-your-own-comparison).
 
 ## What we found
 
@@ -103,11 +103,11 @@ and shows the submitted version. To run your own, see [Run your own comparison](
   <img alt="Pass rate without and with the skill. GLM 5.4: 75 to 97.9 percent. GLM 5.3: 85.4 to 97.9. Gemini 4 Hydrogen: 72.9 to 100. Gemini 3.8 Flash: 81.3 to 100. Qwen3 4B: 54.2 to 66.7." src="docs/images/skill-light.svg">
 </picture>
 
-**The hardest message was a mixed one:** "Cancel my visit on Friday and stop sending me messages." Across all eight comparisons, agents
+**The hardest message was a mixed one:** "Cancel my visit on Friday and stop sending me messages." Across these eight comparisons, agents
 missed the stop request in 21 of 32 runs. In the five skill tests, correct answers went from 0 of 10 to 7 of 10.
 
 <details>
-<summary><b>All eight comparisons</b>, with ranges and p-values. Changing the model, memory or tools was not proven to help.</summary>
+<summary><b>All eight appointment comparisons</b>, with ranges and p-values. Changing the model, memory or tools was not proven to help.</summary>
 
 <br>
 
@@ -124,7 +124,12 @@ missed the stop request in 21 of 32 runs. In the five skill tests, correct answe
 
 </details>
 
-**Where it is not perfect.** 24 tasks can only confirm large changes. I wrote both the tasks and the rules. We ran eight
+**A second job, with no change to the platform.** The same app tested an online store's support desk: 24 new tasks per test, on the
+small local model. Neither a skill (45.8% to 50.0%) nor memory (43.8% to 41.7%) was proven to help, and critical tasks still failed, so both
+are on hold. [What we learned](docs/second-domain.md).
+
+**Where it is not perfect.** 24 tasks can only confirm large changes. I wrote both the tasks and the rules. The first memory test
+stored rules, not facts, so it says little about memory itself. The second one fixed that. We ran ten
 comparisons, and one p-value near 0.05 is weak evidence alone. [Full results](docs/results.md) and
 [known limits](docs/limitations.md) say what these numbers cannot show.
 
