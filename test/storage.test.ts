@@ -4,10 +4,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inspect } from 'node:util';
 import { readFileSync } from 'node:fs';
+import { setTimeout as wait } from 'node:timers/promises';
 import { digest, newExperiment } from '../src/server/protocol.js';
 import { Settings, readSpec } from '../src/server/settings.js';
 import { openStore, recordedEvidence } from '../src/server/store.js';
 import type { Experiment } from '../src/shared/contract.js';
+import type { PostgresStore } from '../src/server/postgres.js';
 import { onPostgres, testDatabase } from './database.js';
 
 const experiment = () =>
@@ -98,6 +100,31 @@ test('the database address never appears in an error or in printed settings', as
   });
   assert.equal(new Settings({ DATABASE_URL: ' ' }).databaseUrl, null);
 });
+
+test(
+  'a connection lost inside a transaction fails that request, not the server',
+  { skip: onPostgres ? false : 'needs Postgres' },
+  async () => {
+    const database = await testDatabase();
+    const store = (await database.open()) as PostgresStore;
+    try {
+      const run = await store.insert(experiment(), 'key', 'hash');
+      await assert.rejects(
+        store['transaction'](async (client) => {
+          const { rows } = await client.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+          await database.sql(`SELECT pg_terminate_backend(${rows[0]!.pid})`);
+          // Nothing is being asked while the connection drops, so only an event reports it.
+          await wait(100);
+          await client.query('SELECT 1');
+        }),
+      );
+      assert.equal((await store.read(run.id)).id, run.id);
+    } finally {
+      await store.close();
+      await database.remove();
+    }
+  },
+);
 
 test('SQLite stays the default', () => {
   assert.equal(new Settings({}).databaseUrl, null);

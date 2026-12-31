@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Coordinator } from '../src/server/coordinator.js';
 import { Settings } from '../src/server/settings.js';
-import { isBusy, openStore } from '../src/server/store.js';
+import { DailyLimitReached, isBusy, openStore } from '../src/server/store.js';
 import type { Inference } from '../src/server/hermes.js';
 import { onPostgres, testDatabase } from './database.js';
 import { graded, priced, smallRun, smallSpec, standIn, testSettings, until } from './stand-in.js';
@@ -75,6 +75,31 @@ test('two experiments running together cannot pass the daily limit', async (t) =
   for (const run of held) {
     assert.equal(run.cells.at(-1)!.error!.kind, 'budget');
     assert.match(run.cells.at(-1)!.error!.message, /daily spending limit/);
+  }
+});
+
+test('runs that start at the same moment cannot share the last of the money', async (t) => {
+  const { database } = await harness(t);
+  const stores = [await database.open()];
+  if (onPostgres) stores.push(await database.open());
+  try {
+    const run = () => ({ ...smallRun(), id: randomUUID() });
+    for (let i = 0; i < 8; i++) await stores[0]!.insert(run(), randomUUID(), 'hash');
+    const claims = [];
+    for (let i = 0; i < 8; i++) claims.push((await stores[i % stores.length]!.claim())!);
+    const startedAt = new Date().toISOString();
+    const cell = { ...smallRun().cells[0]!, state: 'running' as const, startedAt };
+    const results = await Promise.allSettled(
+      claims.map((claim, i) =>
+        stores[i % stores.length]!.transition(claim, cell, { usd: 1, dailyUsd: 3 }),
+      ),
+    );
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 3);
+    for (const r of results)
+      if (r.status === 'rejected') assert.ok(r.reason instanceof DailyLimitReached);
+    assert.equal(await stores[0]!.spentToday(), 3);
+  } finally {
+    for (const store of stores) await store.close();
   }
 });
 

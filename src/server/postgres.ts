@@ -75,6 +75,7 @@ async function query<T extends pg.QueryResultRow>(
 // 1. An experiment is locked before its runs are read, so two servers take turns.
 // 2. A worker may write only while it holds a valid lease, checked under that lock.
 // 3. Only the database clock decides whether a lease is still valid.
+// Locks are always taken in this order: the experiment, then the queue or the budget.
 export class PostgresStore implements Store {
   private readonly entries = new Entries((id) => this.read(id));
   private closed = false;
@@ -95,6 +96,8 @@ export class PostgresStore implements Store {
     });
     // An idle connection that drops must not stop the server. The pool opens another.
     pool.on('error', () => log('database_error', { code: 'idle_connection' }));
+    // The same for one that drops between two statements. Its next statement fails instead.
+    pool.on('connect', (client) => client.on('error', () => {}));
     const store = new PostgresStore(pool, leaseMs);
     try {
       await store.prepare(recordings);

@@ -17,6 +17,7 @@ try {
   await app.listen(settings.port, settings.bind);
   console.log(`Agent Evals → ${settings.shared?.origin ?? `http://127.0.0.1:${settings.port}`}`);
 } catch (e) {
-  await store.close();
+  // Gives back anything it already took from the queue.
+  await coordinator.onApplicationShutdown();
   throw e;
 }
