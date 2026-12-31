@@ -24,6 +24,7 @@ import {
   RefreshCw,
   FileText,
   Info,
+  Zap,
 } from '@lucide/vue';
 import type {
   Cell,
@@ -34,7 +35,7 @@ import type {
   Side,
   Spec,
 } from '../shared/contract.js';
-import { unfinishedCells } from '../shared/contract.js';
+import { sides, specSchema, unfinishedCells } from '../shared/contract.js';
 import { compare, summarize, telemetry } from '../shared/analysis.js';
 import { regressionSpec } from '../shared/guard.js';
 import { api, busy, dateText, deepCopy, errorText, saveJson, statusLabel } from './ui.js';
@@ -50,6 +51,7 @@ import Builder from './Builder.vue';
 import Sheet from './Sheet.vue';
 import Method from './Method.vue';
 import mark from './mark.svg?inline';
+import quickCheck from '../../sample/quick-check.json';
 
 const embedded = document.getElementById('recording')?.textContent;
 type Recording = { run: Experiment; sha256: string };
@@ -302,9 +304,36 @@ async function openRuntime() {
     issue.value = errorText(e);
   }
 }
-function edit(mode: 'new' | 'fork' | 'example' | 'rescore' | 'regression') {
+/** Ready-made task sets, in the order they are offered. Add a new domain here. */
+const taskSets = computed(() => {
+  if (!library.value) return [];
+  const { sample, health } = library.value;
+  const quick = specSchema.parse(quickCheck);
+  // Like the full sample, it uses a connected model when its own is not available.
+  const [model] = health.enabledModels;
+  for (const side of sides)
+    if (model && !health.enabledModels.includes(quick[side].model)) quick[side].model = model;
+  return [
+    {
+      title: 'Quick test',
+      icon: Zap,
+      spec: quick,
+      about: 'Good to try it out, too small to prove a change.',
+    },
+    {
+      title: 'Use sample tasks',
+      icon: ListChecks,
+      spec: sample,
+      about: 'Appointment requests, with and without a routing skill.',
+    },
+  ].map((set) => ({
+    ...set,
+    size: `${set.spec.tasks.length} tasks, ${set.spec.tasks.length * set.spec.repeats * 2} runs.`,
+  }));
+});
+function edit(mode: 'new' | 'fork' | 'set' | 'rescore' | 'regression', set?: Spec) {
   const lib = library.value!;
-  const src = mode === 'example' || mode === 'new' || !run.value ? lib.sample : run.value.spec;
+  const src = set ?? (mode === 'new' || !run.value ? lib.sample : run.value.spec);
   const spec = deepCopy(mode === 'regression' ? regressionSpec(run.value!)! : src);
   if (mode === 'new') {
     const model = lib.health.enabledModels[0] ?? spec.baseline.model;
@@ -421,7 +450,7 @@ onBeforeUnmount(() => {
       >
       <button v-if="library" class="runtime-btn" @click="openRuntime">
         <span class="led" :class="{ on: library.health.ready }" />{{
-          library.health.ready ? 'Hermes ready' : 'Review mode'
+          library.health.ready ? 'Hermes ready' : 'No model'
         }}
       </button>
       <!-- The first page has its own, larger button. -->
@@ -605,23 +634,26 @@ onBeforeUnmount(() => {
           ><b>Use this experiment</b><small>Edit a copy of {{ run.spec.name }}.</small></span
         ><ChevronRight />
       </button>
-      <button @click="edit('example')">
-        <ListChecks /><span
-          ><b>Use sample tasks</b
-          ><small
-            >Compare a standard agent with a routing skill on 24 appointment requests.</small
-          ></span
+      <button v-for="set in taskSets" :key="set.title" @click="edit('set', set.spec)">
+        <component :is="set.icon" /><span
+          ><b>{{ set.title }}</b
+          ><small>{{ set.size }} {{ set.about }}</small></span
         ><ChevronRight />
       </button>
       <button @click="edit('new')">
         <FileText /><span
-          ><b>Start blank</b><small>Create new tasks or import a JSON definition.</small></span
+          ><b>Start blank</b><small>Write your own tasks or import a JSON file.</small></span
         ><ChevronRight />
       </button>
     </div>
     <p v-if="!library.health.ready" class="notice"><Info />{{ library.health.reason }}</p>
   </Sheet>
-  <Sheet v-if="modal === 'runtime' && library" center title="Runtime" @close="modal = null">
+  <Sheet
+    v-if="modal === 'runtime' && library"
+    center
+    title="Model connection"
+    @close="modal = null"
+  >
     <div class="stack">
       <div class="notice"><Info />{{ library.health.reason }}</div>
       <section class="chunk">

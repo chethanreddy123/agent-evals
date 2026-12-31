@@ -68,7 +68,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <span ref="root" class="hint"
+  <span ref="root" class="hint-label"
     >{{ label
     }}<span @mouseenter="enter" @mouseleave="leave">
       <!-- The browser closes an open popover on Escape and on a tap outside this button. -->

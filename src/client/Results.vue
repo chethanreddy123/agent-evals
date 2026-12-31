@@ -28,6 +28,7 @@ import type { Comparison, Row } from '../shared/analysis.js';
 import { metrics, outcome } from '../shared/analysis.js';
 import { diagnose } from '../shared/diagnostics.js';
 import { answers, busy, rate, diff, oneLine, probability, outcomeName } from './ui.js';
+import { setup, story } from './story.js';
 import Hint from './Hint.vue';
 import TaskMap from './TaskMap.vue';
 import NextStep from './NextStep.vue';
@@ -200,6 +201,18 @@ function pendingLabel(r: Row, k: Side) {
 </script>
 
 <template>
+  <div class="story">
+    <p class="story-text">{{ story(run, stats) }}</p>
+    <div class="story-sides">
+      <p>
+        <span class="dot baseline" />Before (baseline): <b>{{ setup(run.spec.baseline) }}</b>
+      </p>
+      <p>
+        <span class="dot candidate" />After (candidate):
+        <b>{{ setup(run.spec.candidate, run.spec.baseline) }}</b>
+      </p>
+    </div>
+  </div>
   <div class="summary card">
     <section class="rates">
       <div class="block-label">
@@ -250,7 +263,7 @@ function pendingLabel(r: Row, k: Side) {
           :class="stats.verdict"
           role="img"
           :aria-label="
-            '95% interval from ' + diff(stats.interval[0]) + ' to ' + diff(stats.interval[1])
+            'Likely range from ' + diff(stats.interval[0]) + ' to ' + diff(stats.interval[1])
           "
         >
           <span
@@ -263,7 +276,7 @@ function pendingLabel(r: Row, k: Side) {
           <span class="point" :style="{ left: pos(stats.delta!) + '%' }" />
         </div>
         <div class="ci-values">
-          <span>95% interval</span
+          <span>Likely range (95%)</span
           ><b>{{ diff(stats.interval[0], false) }} to {{ diff(stats.interval[1]) }}</b>
         </div>
       </div>

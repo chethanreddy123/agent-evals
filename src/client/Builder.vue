@@ -437,7 +437,11 @@ watch(
     <section v-if="step === 2" class="stack">
       <div class="two-up">
         <article v-for="k in sides" :key="k" class="card panel fields">
-          <h3><span class="dot" :class="k" />{{ k === 'candidate' ? 'Candidate' : 'Baseline' }}</h3>
+          <h3>
+            <span class="dot" :class="k" />{{
+              k === 'candidate' ? 'After (candidate)' : 'Before (baseline)'
+            }}
+          </h3>
           <label
             >Label<input v-model="spec[k].name" maxlength="48" :aria-label="k + ' label'"
           /></label>
@@ -458,7 +462,7 @@ watch(
             />
           </label>
           <label
-            >Memory <small>Isolated on each run</small>
+            >Memory <small>The same at the start of every run</small>
             <textarea
               v-model="spec[k].memory"
               :disabled="isReview"
@@ -489,11 +493,13 @@ watch(
           </select></label
         >
         <p class="caption">
-          {{ total }} total runs · {{ changes.length }} settings changed.
+          {{ total }} runs in total.
           {{
             changes.length > 1
-              ? 'Changing multiple factors makes attribution harder.'
-              : 'One changed factor makes the effect easier to interpret.'
+              ? `You changed ${changes.length} things (${changes.join(', ')}), so the result cannot say which one mattered.`
+              : changes.length
+                ? `Only the ${changes[0]} differs, so the result is about that one change.`
+                : 'The two agents are the same. Change one thing to compare them.'
           }}
         </p>
       </div>
@@ -502,9 +508,9 @@ watch(
       <article class="card panel">
         <h2>{{ spec.name }}</h2>
         <p class="muted">
-          {{ spec.tasks.length }} {{ spec.tasks.length === 1 ? 'task' : 'tasks' }} × 2
-          configurations × {{ spec.repeats }} {{ spec.repeats === 1 ? 'run' : 'runs' }} each ·
-          {{ total }} {{ isReview ? 'stored answers' : 'Hermes runs' }}
+          {{ spec.tasks.length }} {{ spec.tasks.length === 1 ? 'task' : 'tasks' }} × 2 agents ×
+          {{ spec.repeats }} {{ spec.repeats === 1 ? 'run' : 'runs' }} each · {{ total }}
+          {{ isReview ? 'stored answers' : 'Hermes runs' }}
         </p>
         <div class="two-up">
           <div v-for="k in sides" :key="k" class="notice-block">
@@ -526,7 +532,7 @@ watch(
           ><strong>{{
             isReview
               ? 'No new model calls'
-              : 'Sequential · alternating order · at most ' +
+              : 'One run at a time · the agents take turns · at most ' +
                 total * health.runtime.maxCalls +
                 ' model calls'
           }}</strong>

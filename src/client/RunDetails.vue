@@ -107,10 +107,10 @@ const ids = computed(() => props.run.spec.tasks.map((t) => t.id));
         <h3><span class="dot" :class="m.side" />{{ run.spec[m.side].name }}</h3>
         <div class="two-stats">
           <div>
-            <span>Median latency</span><b>{{ time(m.median) }}</b>
+            <span>Typical time per run</span><b>{{ time(m.median) }}</b>
           </div>
           <div>
-            <span>95th percentile</span><b>{{ time(m.p95) }}</b>
+            <span>95% finish within</span><b>{{ time(m.p95) }}</b>
           </div>
           <div>
             <span>Input tokens</span><b>{{ format(m.input) }}</b>
@@ -130,11 +130,11 @@ const ids = computed(() => props.run.spec.tasks.map((t) => t.id));
     <div class="card panel">
       <h3>Runtime</h3>
       <p class="muted" v-if="run.mode === 'rescore'">
-        Token and latency measurements come from the original run. No new model calls were made.
+        Tokens and times come from the original runs. No new model calls were made.
       </p>
       <p v-else class="muted">
-        Latency includes Hermes startup and inference. Local fees exclude electricity and hardware.
-        Failed attempts are excluded from these totals.
+        Times include starting Hermes. Fees for a local model leave out power and hardware. Failed
+        attempts are not counted here.
       </p>
       <div class="trace-meta">
         <span>Engine</span><b>{{ run.runtime.engine }}</b> <span>Provider</span

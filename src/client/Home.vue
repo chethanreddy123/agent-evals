@@ -34,7 +34,11 @@ const mine = computed(() =>
   <section v-else class="card empty first">
     <FlaskConical />
     <h2>No experiments yet</h2>
-    <p>Pick your tasks, change one thing about the agent, and compare before with after.</p>
+    <ol class="how">
+      <li>Choose tasks</li>
+      <li>Change one thing about the agent</li>
+      <li>Compare before and after</li>
+    </ol>
     <button class="primary" @click="$emit('create')"><Plus />New experiment</button>
   </section>
   <p v-if="examples" class="home-examples" :class="{ centered: !mine.length }">

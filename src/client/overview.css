@@ -239,6 +239,35 @@
 .home-notice span {
   flex: 1 1 200px;
 }
+.how {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 26px;
+  margin: 2px 0 8px;
+  padding: 0;
+  list-style: none;
+  counter-reset: how;
+  color: var(--ink-2);
+}
+.how li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  counter-increment: how;
+}
+.how li::before {
+  content: counter(how);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--primary-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
 .home-examples {
   display: flex;
   flex-wrap: wrap;
@@ -313,6 +342,10 @@ main h1:focus {
   }
 }
 @media (max-width: 560px) {
+  .how {
+    display: grid;
+    justify-content: start;
+  }
   .comparison-head {
     display: grid;
     grid-template-columns: repeat(2, auto);

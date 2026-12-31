@@ -4,12 +4,12 @@
 
 Use Node 22.18 or newer with npm. Run `npm start` from the repository root. The launcher installs from the lockfile on the first start, compiles both halves of the app and listens at [127.0.0.1:4321](http://127.0.0.1:4321). A clean install needs access to the npm registry. This process serves the UI and API together.
 
-The supplied recordings are loaded on first use, checked on each startup and clearly labeled. The app opens on a list of all comparisons. In **Review mode**, you can inspect every saved run, export the evidence, change checks, rescore or save a new task definition. A new model run requires a live runtime. No background inference begins when you open the app.
+The supplied recordings are loaded on first use, checked on each startup and clearly labeled. The app opens on your own experiments, and **Recorded results** in the menu lists the supplied ones. Without a connected model, the top bar says **No model**. You can still inspect every saved run, export the evidence, change checks, rescore or save a new task definition. A new model run requires a live runtime. No background inference begins when you open the app.
 
 - To compare an existing workflow, choose **New experiment → Use this experiment**. Change one agent setting, review the number of calls and start the run.
 - To change scoring alone, choose **Rescore**. Try the rule on a pasted response first. The new result points back to its source. Export the changed definition and review it separately from the original experiment.
 - To author your own suite, choose **New experiment → Start blank**. Add tasks or import a file shaped like [the supplied JSON](../sample/appointments.json). **Save JSON** exports the definition. **Export** from a result includes the traces and answers as well.
-- For a short live run, import [quick-check.json](../sample/quick-check.json). It contains two cases selected after the study. Its four attempts are separate from the recorded comparison.
+- For a short live run, choose **New experiment**, then **Quick test**. It loads [quick-check.json](../sample/quick-check.json), which contains two cases selected after the study. Its four attempts are separate from the recorded comparison.
 - **Diagnostics** counts distinct cases. A repeated miss counts once. Open a count to see the filtered cases and the first failing repeat. A false approval uses only cases where the expected Boolean was false. Invalid JSON appears separately.
 - Review **Configurations** for the changed factors. **Execution** shows latency, token totals, prices and individual attempts. A click on the task name opens a side-by-side inspection.
 
@@ -104,7 +104,7 @@ The client prints the request key and experiment ID before polling. If the clien
 
 ## When something fails
 
-- **Review mode instead of live**. Click the runtime indicator. Check the model IDs and that the server responds on its local port. Port conflicts can be resolved by overriding the relevant port.
+- **No model instead of live**. Click **No model** in the top bar. Check the model IDs and that the server responds on its local port. Port conflicts can be resolved by overriding the relevant port.
 - **A model times out**. Look at the run log. The server keeps completed work and withholds the decision. If the model is slow on your machine, increase the timeout before starting a new experiment. Keep both attempts when reporting results.
 - **Cannot start a second process**. Only one process may own a data directory. Stop that process first or choose a new `EVAL_DATA` directory. Never remove a live lock.
 - **A hosted model returns an error**. The terminal shows the provider's status and error code, never its full message. 401 means a bad key, 404 a model your account cannot use, and 429 a rate or spending limit.

@@ -31,7 +31,7 @@ async function noMajorAccessibilityIssues(page: Page) {
 test('review paired outputs, failures and request trace from the keyboard', async ({ page }) => {
   await open(page);
   await expect(page.locator('.tasks tbody tr')).toHaveCount(source.run.spec.tasks.length);
-  await expect(button(page, 'Review mode')).toBeVisible();
+  await expect(button(page, 'No model')).toBeVisible();
   await button(page, 'Explain paired change').click();
   await expect(page.getByRole('dialog')).toContainText('One vote per task');
   await page.keyboard.press('Escape');
@@ -647,6 +647,11 @@ test('a new user is led to a first experiment and to the recorded results', asyn
   await page.goto('/');
   await expect(page.locator('h1')).toHaveText('Experiments');
   await expect(page.locator('main')).toContainText('No experiments yet');
+  await expect(page.locator('.how li')).toHaveText([
+    'Choose tasks',
+    'Change one thing about the agent',
+    'Compare before and after',
+  ]);
   await expect(page.locator('.comparison')).toHaveCount(0);
   await noMajorAccessibilityIssues(page);
   await expect(page.locator('main')).toContainText('no model is ready');
@@ -775,7 +780,7 @@ test('the read-only site starts with the recorded results and keeps its place', 
   await expect(page.locator('.comparison')).toHaveCount(studies.length + 1);
   await noMajorAccessibilityIssues(page);
   // Nothing here can run, so nothing offers to.
-  for (const name of ['Experiments', 'New experiment', 'Review mode'])
+  for (const name of ['Experiments', 'New experiment', 'No model'])
     await expect(button(page, name)).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText('No experiments yet');
   await keepsItsPlace(page, 'Recorded results');
@@ -810,3 +815,151 @@ for (const width of [360, 390, 876, 896, 1081]) {
     }
   });
 }
+
+const recording = (name: string) => studies.find((s) => s.run.spec.name === name)?.run;
+/** Shows an edited copy of a recorded result, to reach states that no recording has. */
+async function show(page: Page, original: Experiment, change: (run: Experiment) => void) {
+  const run = structuredClone(original);
+  change(run);
+  await page.route('**/api/experiments/' + run.id, (route) => route.fulfill({ json: run }));
+  await page.goto('about:blank');
+  await page.goto('/#' + run.id);
+  await expect(page.locator('.story')).toBeVisible();
+}
+const unmark = (run: Experiment) => run.spec.tasks.forEach((t) => (t.critical = false));
+function swap(run: Experiment) {
+  const { baseline, candidate } = run.spec;
+  Object.assign(run.spec, { baseline: candidate, candidate: baseline });
+  for (const cell of run.cells) cell.side = cell.side === 'baseline' ? 'candidate' : 'baseline';
+}
+
+test('one sentence says what changed, what happened, how sure and what to do', async ({ page }) => {
+  const skill = recording('Skill on GLM 5.4');
+  const clean = recording('Skill on Gemini 4 Hydrogen');
+  test.skip(!skill || !clean, 'Comparisons not recorded');
+  const sentence = page.locator('.story-text');
+  const decision = page.locator('.decision');
+
+  // Better, with a critical task that failed before and after.
+  await page.goto('/#' + skill!.id);
+  await expect(sentence).toHaveText(
+    'With the skill, the agent passed 47 of 48 runs instead of 36. That is unlikely to be luck. Hold the release: 1 critical task still fails.',
+  );
+  await expect(page.locator('.story')).toContainText('Before (baseline): GLM 5.4');
+  await expect(page.locator('.story')).toContainText('After (candidate): GLM 5.4 + skill');
+  await noMajorAccessibilityIssues(page);
+
+  await page.goto('/#' + clean!.id);
+  await expect(sentence).toHaveText(
+    'With the skill, the agent passed 48 of 48 runs instead of 35. That is unlikely to be luck. No critical task failed. Test it on new tasks before you release it.',
+  );
+
+  // Worse, and worse with nothing marked critical.
+  await show(page, skill!, swap);
+  await expect(sentence).toHaveText(
+    'Without the skill, the agent passed 36 of 48 runs instead of 47. That drop is unlikely to be luck. Hold the release: 7 critical tasks fail.',
+  );
+  await show(page, skill!, (run) => (swap(run), unmark(run)));
+  await expect(sentence).toContainText('That drop is unlikely to be luck. Do not release it.');
+  await expect(decision).toContainText('Do not release');
+
+  // Safety is never claimed when no task is marked critical.
+  await show(page, skill!, unmark);
+  await expect(sentence).toContainText('so safety was not checked. Test it on new tasks');
+  await expect(decision).toContainText('Safety not checked');
+
+  // New rules on old answers cannot clear a release.
+  await show(page, clean!, (run) => (run.mode = 'rescore'));
+  await expect(sentence).toContainText('Use this to explore, not to release.');
+  await expect(decision).toContainText('Exploratory result');
+
+  await show(page, clean!, (run) => {
+    for (const cell of run.cells.filter((c) => c.side === 'baseline'))
+      cell.score = run.cells.find(
+        (c) => c.side === 'candidate' && c.taskId === cell.taskId && c.repeat === cell.repeat,
+      )!.score;
+  });
+  await expect(sentence).toHaveText(
+    'With the skill, the agent passed 48 of 48 runs, the same as before. No task result changed, but that does not prove the two are equal. Nothing here shows that the change helps.',
+  );
+});
+
+test('the sentence gives no result until every run is graded', async ({ page }) => {
+  const skill = recording('Skill on GLM 5.4');
+  test.skip(!skill, 'Main comparison not recorded');
+  const sentence = page.locator('.story-text');
+  const drop = (state: 'queued' | 'error' | 'cancelled') => (run: Experiment) => {
+    run.status =
+      state === 'queued' ? 'running' : state === 'cancelled' ? 'cancelled' : 'incomplete';
+    Object.assign(run.cells.at(-1)!, { state, score: null, answer: null, trace: null });
+  };
+  await show(page, skill!, drop('queued'));
+  await expect(sentence).toHaveText('No result yet. It appears when all 96 runs finish.');
+  await show(page, skill!, drop('error'));
+  await expect(sentence).toContainText('No result. Not every run was graded');
+  await show(page, skill!, drop('cancelled'));
+  await expect(sentence).toContainText('No result. This experiment was cancelled');
+  await expect(sentence).not.toContainText(/luck|release/);
+});
+
+test('each kind of change is named on both sides', async ({ page }) => {
+  const expected = {
+    'Model comparison': [/^With GLM 5\.3 instead of GLM 5\.4, /, 'GLM 5.4', 'GLM 5.3'],
+    'Memory on GLM 5.4': [/^With memory, /, 'GLM 5.4', 'GLM 5.4 + memory'],
+    'Tools on GLM 5.4': [/^With the task list tool, /, 'GLM 5.4', 'GLM 5.4 + task list tool'],
+  } as const;
+  for (const [name, [start, before, after]] of Object.entries(expected)) {
+    const run = recording(name);
+    test.skip(!run, name + ' not recorded');
+    await page.goto('/#' + run!.id);
+    await expect(page.locator('h1')).toHaveText(name);
+    await expect(page.locator('.story-text')).toHaveText(start);
+    // None of these three is proven, so none may sound like it.
+    await expect(page.locator('.story-text')).toContainText('could be luck, so nothing is proven');
+    await expect(page.locator('.story b')).toHaveText([before, after]);
+  }
+  await show(page, recording('Memory on GLM 5.4')!, (run) => {
+    run.spec.baseline.skill = 'Old rules';
+    run.spec.candidate.skill = 'New rules';
+  });
+  await expect(page.locator('.story-text')).toHaveText(/^After changing the skill and memory, /);
+  await expect(page.locator('.story b')).toHaveText([
+    'GLM 5.4 + skill',
+    'GLM 5.4 + changed skill + memory',
+  ]);
+});
+
+test('a quick test runs two tasks without a file to import', async ({ page }) => {
+  // A connected model, but not the one that the quick test names.
+  await page.route('**/api/workspace', async (route) => {
+    const response = await route.fetch();
+    const library = (await response.json()) as Library;
+    const health = { ...library.health, ready: true, enabledModels: ['glm-5.4'] };
+    await route.fulfill({ response, json: { ...library, health } });
+  });
+  let sent: { mode: string; spec: Experiment['spec'] } | undefined;
+  await page.route('**/api/experiments', async (route) => {
+    sent = route.request().postDataJSON() as typeof sent;
+    await route.fulfill({ status: 503, json: { message: 'Stopped by the test' } });
+  });
+  await page.goto('/#recorded');
+  await button(page, 'New experiment').click();
+  const choices = page.locator('.choice-list button b');
+  await expect(choices).toHaveText(['Quick test', 'Use sample tasks', 'Start blank']);
+  await expect(button(page, /^Quick test/)).toContainText('2 tasks, 4 runs.');
+  await expect(button(page, /^Use sample tasks/)).toContainText('24 tasks, 96 runs.');
+  await noMajorAccessibilityIssues(page);
+  await button(page, /^Quick test/).click();
+  await expect(page.getByLabel('Experiment name')).toHaveValue('Two requests · live check');
+  await button(page, 'Continue to agents').click();
+  await expect(page.locator('main')).toContainText('Before (baseline)');
+  await expect(page.locator('main')).toContainText('Only the skill differs');
+  await button(page, 'Continue to review').click();
+  await expect(page.locator('main')).toContainText('4 Hermes runs');
+  await button(page, 'Run experiment').click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  expect(sent?.mode).toBe('live');
+  expect(sent?.spec.tasks).toHaveLength(2);
+  expect(sent?.spec.baseline.model).toBe('glm-5.4');
+  expect(sent?.spec.candidate.model).toBe('glm-5.4');
+});

@@ -20,7 +20,7 @@ const example = computed(
   <section class="stack">
     <section class="sensitivity card" v-if="example">
       <div class="scenario">
-        <h2>Score one field only</h2>
+        <h2>What if only one field counted?</h2>
         <label
           >Score only
           <select
@@ -34,7 +34,7 @@ const example = computed(
           </select>
         </label>
         <p class="caption">
-          Preview on saved answers that require this field. The original scores stay unchanged.
+          Uses the saved answers that need this field. The real scores do not change.
         </p>
       </div>
       <article v-for="side in sides" :key="side" :class="side">
@@ -75,8 +75,7 @@ const example = computed(
     <div class="chunk">
       <h2>Failure patterns</h2>
       <p class="muted">
-        Each row counts distinct tasks. A repeated failure counts once. A task can appear in more
-        than one row.
+        How many tasks failed each check. A task counts once per row, and can be in several rows.
       </p>
     </div>
     <p v-if="run.status !== 'complete'" class="notice">
@@ -141,8 +140,7 @@ const example = computed(
         </div>
       </div>
       <p v-if="items.length" class="caption">
-        Select a count to inspect the affected tasks. A boolean reversal requires an explicit
-        opposite value. A missing field is a separate error.
+        Select a number to see its tasks. A missing field counts as missing, not as true or false.
       </p>
       <p v-else class="muted">No applicable checks.</p>
     </template>
