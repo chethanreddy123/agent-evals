@@ -42,7 +42,9 @@ Use this to compare GLM, OpenAI or Gemini models on any macOS or Linux machine w
 npm run cloud
 ```
 
-The model menus list only providers that have a key. Gemini accepts either an API key or a Vertex AI service account file with its project. To rerun the recorded comparisons, use a second terminal. Give the results a new folder, because a finished recording is never overwritten.
+The model menus list only providers that have a key. Gemini accepts either an API key or a Vertex AI service account file with its project. The OpenAI models can run on Azure instead: set `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_KEY`, and name each deployment like its model, such as `gpt-6-luna`. The app then offers only the models that are deployed there.
+
+On Apple silicon, `npm run all` starts the hosted models and the free local model in one app. To rerun the recorded comparisons, use a second terminal. Give the results a new folder, because a finished recording is never overwritten.
 
 ```sh
 npm run study -- --pilot --all

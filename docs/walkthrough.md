@@ -4,7 +4,7 @@
 
 It shows the real app, recorded before the first page was redesigned. The recorded comparisons now have their own page, **Recorded results**, and some labels are shorter.
 
-The steps are the same. First it defines a small test and runs it live on a local model: 2 tasks, 4 runs. Then it opens the recorded comparisons, the models and the costs. The [four live runs](../evidence/walkthrough.json) are only a demonstration and are not part of any result. Check them with `npm run evidence -- evidence/walkthrough.json`.
+The steps are the same, but the video shows only the first results, not the later online store tests. First it defines a small test and runs it live on a local model: 2 tasks, 4 runs. Then it opens the recorded comparisons, the models and the costs. The [four live runs](../evidence/walkthrough.json) are only a demonstration and are not part of any result. Check them with `npm run evidence -- evidence/walkthrough.json`.
 
 | Time | Step | Caption |
 | --- | --- | --- |

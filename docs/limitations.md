@@ -12,7 +12,7 @@
 
 ## About the recorded runs
 
-- **OpenAI models were not tested.** The adapter supports them and has unit tests, but it has never been used with a working key.
+- **OpenAI models ran on Azure, and only on the online store.** OpenAI's own API is supported and has unit tests, but it was never used with a working key. Fees use OpenAI's list prices, and Azure may charge differently.
 - **Gemini ran through Google's Vertex AI.** Fees use the list prices on Google's AI Studio page.
 - **Gemini 3.8 Flash used a higher output limit** than the other models, 8,192 tokens instead of 2,048. The [plan](cloud-plan.md) explains why.
 - **Several comparisons ran at the same time on one laptop**, each on its own copy of the server. Compare times within a row, not between rows.

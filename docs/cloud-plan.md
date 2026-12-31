@@ -48,4 +48,4 @@ The whole comparison is rerun once with a limit of 8,192 tokens for both sides. 
 
 ## Not run · OpenAI
 
-No working OpenAI key was available, so neither OpenAI comparison was run. No OpenAI result is claimed anywhere.
+No working OpenAI key was available, so neither OpenAI comparison was run. No OpenAI result is claimed for these tasks. OpenAI models were tested later, on the [online store](second-domain.md).

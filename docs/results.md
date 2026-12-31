@@ -69,7 +69,7 @@ The skill was tested on five models. Averaged over all of them, 14 of the 24 tas
 
 GLM 5.4 without any change was measured three times with identical settings and passed 35, 36 and 34 of 48 runs. GLM 5.3 was measured twice and passed 38 and 41. Gemini 3.8 Flash passed 43 of 46 in the unfinished attempt and 39 of 48 in the rerun. A difference of a few runs can therefore be chance.
 
-The [online store](second-domain.md) is a second job with its own tasks. Its two comparisons are reported separately, because scores on different tasks cannot be compared.
+The [online store](second-domain.md) is a second job with its own tasks. Its comparisons are reported there, because scores on different tasks cannot be compared.
 
 ## How it was run
 
@@ -77,7 +77,7 @@ The [online store](second-domain.md) is a second job with its own tasks. Its two
 - Each comparison runs 24 tasks on both agents, twice. The order alternates, so neither agent always goes first. Every answer comes from a new Hermes process with an empty profile.
 - Settings: temperature 0, low reasoning effort, Hermes Agent 0.21.1 at commit `6e07eb48`.
 - Every complete comparison is reported. One had to be rerun. The first attempt at Gemini 3.8 Flash finished 94 of 96 runs, because Gemini twice returned no message, and the app withheld the verdict. The first attempt had passed 43 of 46 runs without the skill and 48 of 48 with it, and the skill improved two tasks. In the rerun it improved five. Two answers in the rerun needed more than the old limit, which supports the likely cause. The [reason and the change](cloud-plan.md#change--output-limit-for-gemini-38-flash) were written down before the rerun.
-- The plan also listed two OpenAI comparisons. They were not run, because no working OpenAI key was available. The OpenAI adapter is covered by unit tests only.
+- The plan also listed two OpenAI comparisons on these tasks. They were not run, because no working OpenAI key was available then. OpenAI models were tested later, on the [online store](second-domain.md).
 - `npm run evidence` regrades every stored answer and recalculates the comparison table. The app shows the rest: open **Skill on GLM 5.4**, then **Execution** or **Diagnostics**.
 
 ## What this does not show

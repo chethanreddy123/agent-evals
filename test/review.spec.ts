@@ -520,7 +520,7 @@ test('the Telemetry page adds up to the recorded evidence and estimates a new te
   await expect(page.locator('h1')).toHaveText('Telemetry');
   await expect(page).toHaveURL(/#telemetry$/);
   const tiles = page.locator('.tiles dd:not(.detail)');
-  await expect(tiles.nth(0)).toHaveText('$2.56');
+  await expect(tiles.nth(0)).toHaveText('$8.01');
   await expect(tiles.nth(1)).toHaveText((everyRun.length * 96).toLocaleString('en-US'));
   const glm = page.getByRole('row').filter({ hasText: /Skill on GLM 5\.4/ });
   await expect(glm).toContainText('227,144');

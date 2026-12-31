@@ -13,7 +13,7 @@
   <a href="https://github.com/chethanreddy123/agent-evals/actions/workflows/verify.yml"><img alt="Tests on GitHub" src="https://github.com/chethanreddy123/agent-evals/actions/workflows/verify.yml/badge.svg?branch=main"></a>
   <a href="src/server/app.ts"><img alt="API: NestJS" src="https://img.shields.io/badge/API-NestJS-145eef"></a>
   <a href="src/client/App.vue"><img alt="App: Vue 3" src="https://img.shields.io/badge/App-Vue%203-145eef"></a>
-  <a href="evidence/"><img alt="Evidence: 960 recorded agent runs" src="https://img.shields.io/badge/Evidence-960%20agent%20runs-087854"></a>
+  <a href="evidence/"><img alt="Evidence: 2,304 recorded agent runs" src="https://img.shields.io/badge/Evidence-2304%20agent%20runs-087854"></a>
 </p>
 
 <p align="center">
@@ -50,8 +50,8 @@ What I added, because a higher score is not the same as safe to release:
 - [x] **A code rule preview.** Tests one rule on the saved answers, without another model call
 - [x] **A retest set.** One click turns the failures into the next experiment
 - [x] **[Telemetry.](docs/images/telemetry.png)** Tokens, time and fees of every run, and an estimate before you spend
-- [x] **[A Models page.](docs/images/models.png)** All five models, each with and without the skill, and a button that checks if a connected model answers
-- [x] **Evidence you can recheck.** `npm run evidence` grades all 960 stored answers again
+- [x] **[A Models page.](docs/images/models.png)** All nine models with their results, and a button that checks if a connected model answers
+- [x] **Evidence you can recheck.** `npm run evidence` grades all 2,304 stored answers again
 
 What a team needs to [run it every day](docs/operations.md):
 
@@ -76,7 +76,7 @@ npm start
 ```
 
 Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locked dependencies and builds the app. Open
-**Recorded results** in the menu to see ten finished comparisons, with every answer and trace. **No Node?** Open
+**Recorded results** in the menu to see 24 finished comparisons, with every answer and trace. **No Node?** Open
 `OPEN_RESULTS.html` from the submitted ZIP. It works offline and shows the submitted version. To run your own, see [Run your own comparison](#run-your-own-comparison).
 
 ## What we found
@@ -97,7 +97,7 @@ Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locke
   calendar change. It had been given the rule against that, and broke it.
 - **What next?** Enforce that rule in code, then test on new tasks. A prompt lowers the risk. Code enforces the rule.
 
-**The same skill raised the score on every model we tried.** It cut critical misses on four of the five.
+**The same skill raised the score on all five models.** It cut critical misses on four of the five.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/skill-dark.svg">
@@ -125,14 +125,18 @@ missed the stop request in 21 of 32 runs. In the five skill tests, correct answe
 
 </details>
 
-**A second job, with no change to the platform.** The same app tested an online store's support desk: 24 new tasks per test, on the
-small local model. Neither a skill (45.8% to 50.0%) nor memory (43.8% to 41.7%) was proven to help, and critical tasks still failed, so both
-are on hold. [What we learned](docs/second-domain.md).
+**A second job: an online store.** 24 new tasks per test, on nine models from four providers.
 
-**Where it is not perfect.** 24 tasks can only confirm large changes. I wrote both the tasks and the rules. The first memory test
-stored rules, not facts, so it says little about memory itself. The second one fixed that. We ran ten
-comparisons, and one p-value near 0.05 is weak evidence alone. [Full results](docs/results.md) and
-[known limits](docs/limitations.md) say what these numbers cannot show.
+- **Memory was clearly better on five of six hosted models.** Gemini 4 Hydrogen, GPT-6.1 Sol and GPT-6 Luna went from 32 to 48 of 48 runs. These tasks
+  need facts from earlier contact, so this shows that the agent gets its memory and uses it. The small local model gained nothing.
+- **The skill was clearly better on one of nine models,** GPT-5.6 Terra. The store policy was already in the instructions, so most hosted models had
+  little left to improve. Three of them passed all 48 runs without it.
+- **Two memory tests have no verdict,** because an answer was missing. [All online store results](docs/second-domain.md).
+
+**Where it is not perfect.** 24 tasks can only confirm large changes. I wrote both the tasks and the rules. The first memory test, on the
+appointment desk, stored rules instead of facts, so it says little about memory. The store test fixed that. We ran 24 comparisons, and
+a single p-value near 0.05 is weak evidence alone. [Full results](docs/results.md) and [known limits](docs/limitations.md) say what
+these numbers cannot show.
 
 ## How an answer is graded
 
@@ -215,10 +219,11 @@ The [design document](docs/design.md) goes deeper, and [assumptions](docs/assump
 | --- | --- | --- |
 | `npm run live` | Qwen3 4B on your computer, free | Apple silicon, Git, [uv](https://docs.astral.sh/uv/), 2.3 GB download |
 | `npm run cloud` | GLM, OpenAI or Gemini | Git, uv, and a key in `.env` (copy `.env.example`) |
+| `npm run all` | All of the above in one app | Both |
 
 Then choose **New experiment**. Start with **Quick test**: 2 tasks, 4 runs. **Appointment desk** and **Online store** have 24 tasks each. A
-full comparison on GLM 5.4 costs about [$0.34](docs/costs.md) and took 5 to 6 minutes. OpenAI support has unit tests but has not been tried
-with a working key. The [operating guide](docs/running.md) covers other model servers, the command line and troubleshooting.
+full comparison on GLM 5.4 costs about [$0.34](docs/costs.md) and took 5 to 6 minutes. The OpenAI models were tested on Azure, not yet with
+OpenAI's own API. The [operating guide](docs/running.md) covers other model servers, the command line and troubleshooting.
 
 ## Tests
 

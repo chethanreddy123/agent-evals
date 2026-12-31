@@ -23,7 +23,7 @@ flowchart TD
     E -->|Chat requests| F[Local model adapter]
     F -->|Fixed model and call budget| G[Local MLX server]
     F -->|Same request| P[Key adapter]
-    P -->|HTTPS| Q[Z.AI, OpenAI or Google]
+    P -->|HTTPS| Q[Z.AI, OpenAI, Azure or Google]
     G --> F
     P --> F
     F -->|Reply or allowed tool request| E
@@ -69,11 +69,13 @@ Before grading, the evaluator checks the CLI completion record, model, call coun
 
 ### Hosted models
 
-`npm run cloud` starts an [adapter](../scripts/cloud-proxy.mts) inside the server process, on its own loopback port. It reads keys from the environment, removes them from `process.env`, and offers only models whose provider has a key. [One table](../scripts/cloud-models.mts) holds model names, prices, reasoning effort and the parameters each provider accepts.
+`npm run cloud` starts an [adapter](../scripts/cloud-proxy.mts) inside the server process, on its own loopback port. It reads keys from the environment, removes them from `process.env`, and offers only models whose provider has a key. [One table](../scripts/cloud-models.mts) holds model names, prices, reasoning effort and the parameters each provider accepts. With `npm run all`, the same adapter also passes calls to the local model, without any key.
+
+On Azure, a model exists only if someone deployed it. At startup the adapter sends each OpenAI model one empty request, which produces no answer, and offers the ones that exist. An Azure key is sent only to a Microsoft address, over HTTPS.
 
 The adapter removes reasoning text and counts reasoning tokens as output, because providers bill them that way. It accepts a dated snapshot of the requested model and rejects any other model. It retries only when a provider is throttling or unavailable, because no answer exists yet. A completed answer is never requested again.
 
-Gemini needs two more steps. It signs each tool call and expects the signature back on the next turn, so the adapter remembers it. It can also spend its whole output limit on hidden reasoning and return no message. That is recorded as a cut-off answer, which withholds the verdict.
+Gemini needs two more steps. It signs each tool call and expects the signature back on the next turn, so the adapter remembers it. It can also spend its whole output limit on hidden reasoning and return no message. That is recorded as a cut-off answer, which withholds the verdict. Any other unusual ending, such as a content filter, is recorded with the provider's reason and also withholds it.
 
 ## What counts as a pass
 

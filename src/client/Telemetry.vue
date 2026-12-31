@@ -276,13 +276,16 @@ tbody tr:focus-within {
 tbody tr:hover :is(.name, .go) {
   color: var(--primary-ink);
 }
+/* A long name takes two lines before the table gets wider than its box. */
 tbody th {
   padding: 4px 6px;
   font-weight: 400;
+  white-space: normal;
 }
 .name {
   justify-content: flex-start;
   width: 100%;
+  min-width: 190px;
   padding: 8px;
   border-radius: 8px;
   text-align: left;
