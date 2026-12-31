@@ -13,7 +13,8 @@ import { chargedCost, pairRows, summarize, telemetry } from '../shared/analysis.
 import { digest, now, verifyRecording } from './protocol.js';
 import type { Settings } from './settings.js';
 
-export type StopReason = 'interrupted' | 'cancelled' | 'unavailable' | 'budget' | 'settings';
+export type StopReason =
+  'interrupted' | 'cancelled' | 'unavailable' | 'budget' | 'daily' | 'settings';
 
 /** Driver messages can name the host, user or database, so only a code is kept. */
 export class DatabaseError extends ServiceUnavailableException {
@@ -29,6 +30,34 @@ export function requireRoom(waiting: number) {
       `The queue is full. Wait for one of the ${MAX_WAITING} waiting experiments to start.`,
       HttpStatus.TOO_MANY_REQUESTS,
     );
+}
+
+/** Money set aside for one run before it starts, and the most all experiments may spend in a day. */
+export interface Reserve {
+  usd: number;
+  dailyUsd: number | null;
+}
+/** Starting this run could pass the daily limit. Nothing was written. */
+export class DailyLimitReached extends Error {}
+export function requireBudget(spentToday: number, { usd, dailyUsd }: Reserve) {
+  // A model without a price is free, so it is never held back.
+  if (dailyUsd !== null && usd > 0 && spentToday + usd > dailyUsd) throw new DailyLimitReached();
+}
+/** Days start at 00:00 UTC on every server. */
+export const today = () => now().slice(0, 10);
+/**
+ * What each changed run costs, for the daily total. A running one counts as the money set aside
+ * for it, so a crash leaves a charge behind. A repeated run gets a new charge next to the old one.
+ */
+export function charges(run: Experiment, changed: Cell[], reserve?: Reserve) {
+  return changed
+    .filter((c) => c.startedAt)
+    .map((c) => ({
+      ordinal: c.ordinal,
+      attempt: run.resumedAt?.length ?? 0,
+      day: c.startedAt!.slice(0, 10),
+      usd: c.state === 'running' ? (reserve?.usd ?? 0) : chargedCost(run, c),
+    }));
 }
 
 /** The right to run one experiment. Every claim has a new lease, so an old one stops working. */
@@ -68,12 +97,17 @@ export interface Store {
   renew(claim: Claim): Promise<boolean>;
   /** Gives back an experiment that was claimed and not started. */
   release(claim: Claim): Promise<void>;
-  /** Saves one step of one run. False, with nothing written, if the claim is no longer valid. */
-  transition(claim: Claim, next: Cell): Promise<boolean>;
+  /**
+   * Saves one step of one run. False, with nothing written, if the claim is no longer valid.
+   * Starting a run with `reserve` throws DailyLimitReached if it might not fit in today's limit.
+   */
+  transition(claim: Claim, next: Cell, reserve?: Reserve): Promise<boolean>;
   /** Stops the experiment. False, with nothing written, if the claim is no longer valid. */
   stop(claim: Claim, reason: StopReason): Promise<boolean>;
   /** Stops experiments whose server disappeared while running them, and returns their IDs. */
   expire(): Promise<string[]>;
+  /** Model fees of all experiments since 00:00 UTC, including money set aside for running ones. */
+  spentToday(): Promise<number>;
   /** Experiments no server has taken yet. Throws if the database cannot be read. */
   waiting(): Promise<number>;
   close(): Promise<void>;
@@ -179,18 +213,18 @@ const messages: Record<StopReason, string> = {
   cancelled: 'Cancelled by the operator.',
   unavailable: 'Stopped after consecutive engine errors. Check the model server before retrying.',
   budget: 'Stopped at the spending limit. Raise EVAL_BUDGET_USD to continue.',
+  daily:
+    'Stopped at the daily spending limit for all experiments. Resume after 00:00 UTC, or raise EVAL_DAILY_BUDGET_USD.',
   settings:
     'The model or runtime settings changed while this experiment waited. Edit a copy instead.',
 };
 /** Marks every unfinished run as stopped and returns them. The caller checks that it is busy. */
 export function applyStop(run: Experiment, reason: StopReason) {
+  const kind = reason === 'settings' ? 'unavailable' : reason === 'daily' ? 'budget' : reason;
   const changed = run.cells.filter((c) => c.state === 'queued' || c.state === 'running');
   for (const c of changed) {
     c.state = reason === 'interrupted' && c.state === 'running' ? 'error' : 'cancelled';
-    c.error = {
-      kind: reason === 'settings' ? 'unavailable' : reason,
-      message: messages[reason],
-    };
+    c.error = { kind, message: messages[reason] };
   }
   run.status = reason === 'cancelled' ? 'cancelled' : 'incomplete';
   run.endedAt = now();

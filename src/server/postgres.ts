@@ -12,18 +12,43 @@ import {
   applyResume,
   applyStop,
   applyTransition,
+  charges,
   columns,
   isBusy,
   readRecording,
+  requireBudget,
   requireRoom,
+  today,
   type Claim,
+  type Reserve,
   type ListRow,
   type StopReason,
   type Store,
 } from './store.js';
 
-/** Raise this when the tables change, and migrate older data in `prepare`. */
-const SCHEMA = 1;
+/** One step per version. Add a step when the tables change, and never edit an old one. */
+const MIGRATIONS = [
+  `CREATE TABLE experiments(
+    seq BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE, id TEXT PRIMARY KEY,
+    request_key TEXT UNIQUE, request_hash TEXT NOT NULL, header TEXT NOT NULL,
+    status TEXT NOT NULL, position BIGINT, lease TEXT, lease_until TIMESTAMPTZ,
+    sample BOOLEAN NOT NULL, finished INTEGER NOT NULL, total INTEGER NOT NULL,
+    delta DOUBLE PRECISION
+  );
+  CREATE TABLE cells(
+    experiment TEXT NOT NULL REFERENCES experiments(id), ordinal INTEGER NOT NULL,
+    body TEXT NOT NULL, PRIMARY KEY (experiment, ordinal)
+  );
+  CREATE SEQUENCE queue_position;
+  CREATE INDEX waiting ON experiments(position) WHERE status = 'queued';
+  CREATE INDEX leased ON experiments(lease_until) WHERE status = 'running'`,
+  `CREATE TABLE charges(
+    experiment TEXT NOT NULL REFERENCES experiments(id), ordinal INTEGER NOT NULL,
+    attempt INTEGER NOT NULL, day TEXT NOT NULL, usd DOUBLE PRECISION NOT NULL,
+    PRIMARY KEY (experiment, ordinal, attempt)
+  );
+  CREATE INDEX charges_day ON charges(day)`,
+];
 /** A server that stays silent this long has lost its experiment. */
 const LEASE_MS = 30000;
 
@@ -87,26 +112,11 @@ export class PostgresStore implements Store {
       await query(client, 'CREATE TABLE IF NOT EXISTS schema_version(version INTEGER NOT NULL)');
       const found = await query<{ version: number }>(client, 'SELECT version FROM schema_version');
       const version = found.rows[0]?.version ?? 0;
-      if (version > SCHEMA)
+      if (version > MIGRATIONS.length)
         throw Error('This data was written by a newer version of Agent Evals. Upgrade the app.');
-      if (version < 1)
-        await query(
-          client,
-          `CREATE TABLE experiments(
-            seq BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE, id TEXT PRIMARY KEY,
-            request_key TEXT UNIQUE, request_hash TEXT NOT NULL, header TEXT NOT NULL,
-            status TEXT NOT NULL, position BIGINT, lease TEXT, lease_until TIMESTAMPTZ, sample BOOLEAN NOT NULL, finished INTEGER NOT NULL,
-            total INTEGER NOT NULL, delta DOUBLE PRECISION
-          );
-          CREATE TABLE cells(
-            experiment TEXT NOT NULL REFERENCES experiments(id), ordinal INTEGER NOT NULL,
-            body TEXT NOT NULL, PRIMARY KEY (experiment, ordinal)
-          );
-          CREATE SEQUENCE queue_position;
-          CREATE INDEX waiting ON experiments(position) WHERE status = 'queued';
-          CREATE INDEX leased ON experiments(lease_until) WHERE status = 'running';
-          INSERT INTO schema_version VALUES (1)`,
-        );
+      for (const step of MIGRATIONS.slice(version)) await query(client, step);
+      await query(client, 'DELETE FROM schema_version');
+      await query(client, 'INSERT INTO schema_version VALUES ($1)', [MIGRATIONS.length]);
       for (const { run, sha256 } of files) {
         const current = await query(client, 'SELECT id FROM experiments WHERE id=$1', [run.id]);
         if (!current.rowCount) await this.add(client, run, null, sha256, true);
@@ -147,7 +157,7 @@ export class PostgresStore implements Store {
     }
   }
   /** One server at a time, until the transaction ends. */
-  private exclusive(client: Client, name: 'schema' | 'queue') {
+  private exclusive(client: Client, name: 'schema' | 'queue' | 'budget') {
     return query(
       client,
       "SELECT pg_advisory_xact_lock(hashtextextended('agent-evals:' || current_schema() || ':' || $1, 0))",
@@ -238,7 +248,7 @@ export class PostgresStore implements Store {
       return run;
     });
   }
-  private async save(client: Client, run: Experiment, changed: Cell[]) {
+  private async save(client: Client, run: Experiment, changed: Cell[], reserve?: Reserve) {
     const { header, finished, delta } = columns(run);
     const updated = await query(
       client,
@@ -254,6 +264,21 @@ export class PostgresStore implements Store {
       [run.id, changed.map((c) => c.ordinal), changed.map((c) => JSON.stringify(c))],
     );
     if (put.rowCount !== changed.length) throw Error('Missing run');
+    const costs = charges(run, changed, reserve);
+    if (costs.length)
+      await query(
+        client,
+        `INSERT INTO charges SELECT $1, * FROM
+           unnest($2::integer[], $3::integer[], $4::text[], $5::double precision[])
+         ON CONFLICT (experiment, ordinal, attempt) DO UPDATE SET usd=excluded.usd`,
+        [
+          run.id,
+          costs.map((c) => c.ordinal),
+          costs.map((c) => c.attempt),
+          costs.map((c) => c.day),
+          costs.map((c) => c.usd),
+        ],
+      );
   }
   resume(id: string, seen: number) {
     return this.transaction(async (client) => {
@@ -311,12 +336,29 @@ export class PostgresStore implements Store {
       [id, lease],
     );
   }
-  transition(claim: Claim, next: Cell) {
+  private async spent(client: pg.Pool | Client) {
+    const { rows } = await query<{ usd: number }>(
+      client,
+      'SELECT coalesce(sum(usd), 0) AS usd FROM charges WHERE day=$1',
+      [today()],
+    );
+    return rows[0]!.usd;
+  }
+  spentToday() {
+    return this.spent(this.pool);
+  }
+  transition(claim: Claim, next: Cell, reserve?: Reserve) {
     return this.transaction(async (client) => {
       const run = await this.locked(client, claim.id);
       if (alreadySaved(run, next)) return true;
       if (!(await this.holds(client, claim)) || !applyTransition(run, next)) return false;
-      await this.save(client, run, [next]);
+      if (reserve) {
+        // Two runs that start together are checked one after the other, so both cannot take
+        // the last of the money.
+        await this.exclusive(client, 'budget');
+        requireBudget(await this.spent(client), reserve);
+      }
+      await this.save(client, run, [next], reserve);
       return true;
     });
   }

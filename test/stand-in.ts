@@ -22,11 +22,33 @@ export interface Call {
   prompt: string;
   agent: string;
 }
-/** Answers after `ms`, or never when `ms` is null. Each call reports to `seen`. */
+/** A model that charges one dollar per million tokens. */
+export const priced = {
+  EVAL_BACKEND: JSON.stringify({
+    name: 'Test',
+    url: 'http://127.0.0.1:9/v1',
+    models: [
+      {
+        id: 'test-model',
+        servedId: 'test-model',
+        revision: 'test',
+        context: 64000,
+        inputPerMillion: 1,
+        outputPerMillion: 1,
+      },
+    ],
+  }),
+};
+/** Answers after `ms`, or never when `ms` is null. Each call reports to `seen` and costs `usd`. */
 export function standIn({
   ms = 5,
+  usd = 0,
   seen,
-}: { ms?: number | null; seen?: (call: Call, live: number) => void } = {}): Inference {
+}: {
+  ms?: number | null;
+  usd?: number;
+  seen?: (call: Call, live: number) => void;
+} = {}): Inference {
   let live = 0;
   return {
     async execute(agent, prompt, _runtime, signal) {
@@ -36,13 +58,27 @@ export function standIn({
       } finally {
         live--;
       }
+      const usage = { input: usd * 1e6, output: 0, cached: null };
+      const step = {
+        turn: 1,
+        elapsedMs: 1,
+        requestHash: '',
+        systemHash: '',
+        skillLoaded: false,
+        memoryLoaded: false,
+        tools: [],
+        finish: 'stop',
+        calls: [],
+        observations: [],
+        usage,
+      };
       return {
         answer: '{"route":"book","write":true}',
         trace: {
           session: randomUUID(),
           model: agent.model,
-          steps: [],
-          usage: null,
+          steps: usd ? [step] : [],
+          usage: usd ? usage : null,
           promptHash: digest(prompt),
         },
       };
@@ -50,8 +86,8 @@ export function standIn({
   };
 }
 /** Three tasks, two agents, one repeat: six runs. */
-export function smallSpec(name = 'Small', tasks = 3): Spec {
-  const { sample } = new Settings({});
+export function smallSpec(name = 'Small', tasks = 3, env: NodeJS.ProcessEnv = {}): Spec {
+  const { sample } = new Settings(env);
   return {
     ...sample,
     name,

@@ -12,18 +12,22 @@ import {
   applyResume,
   applyStop,
   applyTransition,
+  charges,
   columns,
   isBusy,
   readRecording,
+  requireBudget,
   requireRoom,
+  today,
   type Claim,
+  type Reserve,
   type ListRow,
   type StopReason,
   type Store,
 } from './store.js';
 
 /** Raise this when the tables change, and migrate older data in the constructor. */
-const SCHEMA = 1;
+const SCHEMA = 2;
 
 // One process, one connection. Each method does its database work without
 // waiting in between, so two requests can never see half of a change.
@@ -62,7 +66,14 @@ export class SqliteStore implements Store {
     CREATE TABLE IF NOT EXISTS cells(
      experiment TEXT NOT NULL REFERENCES experiments(id), ordinal INTEGER NOT NULL,
      body TEXT NOT NULL,PRIMARY KEY (experiment,ordinal)
-    ) STRICT;`);
+    ) STRICT;
+    -- Added in version 2. Older data has no charges, so its past fees are not in the daily total.
+    CREATE TABLE IF NOT EXISTS charges(
+     experiment TEXT NOT NULL REFERENCES experiments(id), ordinal INTEGER NOT NULL,
+     attempt INTEGER NOT NULL, day TEXT NOT NULL, usd REAL NOT NULL,
+     PRIMARY KEY (experiment,ordinal,attempt)
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS charges_day ON charges(day);`);
       for (const { header } of this.rows())
         if (isBusy(JSON.parse(header) as Experiment))
           this.end((JSON.parse(header) as Experiment).id, 'interrupted');
@@ -155,7 +166,7 @@ export class SqliteStore implements Store {
     if (isBusy(run)) this.queue.push(run.id);
     return run;
   }
-  private save(run: Experiment, changed: Cell[]) {
+  private save(run: Experiment, changed: Cell[], reserve?: Reserve) {
     const { header, finished, delta } = columns(run);
     const updated = this.db
       .prepare('UPDATE experiments SET header=?,finished=?,delta=? WHERE id=? AND sample=0')
@@ -165,6 +176,11 @@ export class SqliteStore implements Store {
     for (const c of changed) {
       if (!put.run(JSON.stringify(c), run.id, c.ordinal).changes) throw Error('Missing run');
     }
+    const charge = this.db.prepare(
+      'INSERT INTO charges VALUES(?,?,?,?,?) ON CONFLICT DO UPDATE SET usd=excluded.usd',
+    );
+    for (const c of charges(run, changed, reserve))
+      charge.run(run.id, c.ordinal, c.attempt, c.day, c.usd);
   }
   private holds({ id, lease }: Claim) {
     return this.leases.get(id) === lease;
@@ -191,12 +207,22 @@ export class SqliteStore implements Store {
     this.db.prepare('SELECT 1').get();
     return this.queue.length;
   }
-  async transition(claim: Claim, next: Cell) {
+  private spent() {
+    const row = this.db
+      .prepare('SELECT coalesce(sum(usd),0) AS usd FROM charges WHERE day=?')
+      .get(today());
+    return Number(row!.usd);
+  }
+  async spentToday() {
+    return this.spent();
+  }
+  async transition(claim: Claim, next: Cell, reserve?: Reserve) {
     return this.transaction(() => {
       const run = this.get(claim.id);
       if (alreadySaved(run, next)) return true;
       if (!this.holds(claim) || !applyTransition(run, next)) return false;
-      this.save(run, [next]);
+      if (reserve) requireBudget(this.spent(), reserve);
+      this.save(run, [next], reserve);
       if (!isBusy(run)) this.leases.delete(run.id);
       return true;
     });

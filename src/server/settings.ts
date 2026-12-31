@@ -118,6 +118,8 @@ export class Settings {
   readonly workers: number;
   /** Most an experiment may spend on model fees, in USD. 0 turns the limit off. */
   readonly budgetUsd: number | null;
+  /** Most all experiments together may spend per UTC day, in USD. Null means no limit. */
+  readonly dailyBudgetUsd: number | null;
   /** Null means SQLite in the data folder. Private, so printing the settings cannot show it. */
   get databaseUrl() {
     return this.#databaseUrl;
@@ -154,6 +156,14 @@ export class Settings {
         .min(0)
         .max(10000)
         .parse(env.EVAL_BUDGET_USD?.trim() || 5) || null;
+    // On by default once other people can start experiments. Off on a laptop.
+    const together = this.shared || this.#databaseUrl;
+    this.dailyBudgetUsd =
+      z.coerce
+        .number()
+        .min(0)
+        .max(100000)
+        .parse(env.EVAL_DAILY_BUDGET_USD?.trim() || (together ? 25 : 0)) || null;
     this.runtime = {
       engine: env.EVAL_ENGINE || 'Hermes Agent CLI · one-shot',
       endpoint: this.backend?.name ?? 'No inference endpoint',
