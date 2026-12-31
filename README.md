@@ -10,6 +10,7 @@
 <p align="center">Agent Evals runs the same tasks before and after a change, on real <a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a> sessions, and answers with evidence you can check.</p>
 
 <p align="center">
+  <a href="https://github.com/chethanreddy123/agent-evals/actions/workflows/verify.yml"><img alt="Tests on GitHub" src="https://github.com/chethanreddy123/agent-evals/actions/workflows/verify.yml/badge.svg?branch=main"></a>
   <a href="src/server/app.ts"><img alt="API: NestJS" src="https://img.shields.io/badge/API-NestJS-145eef"></a>
   <a href="src/client/App.vue"><img alt="App: Vue 3" src="https://img.shields.io/badge/App-Vue%203-145eef"></a>
   <a href="evidence/"><img alt="Evidence: 960 recorded agent runs" src="https://img.shields.io/badge/Evidence-960%20agent%20runs-087854"></a>
