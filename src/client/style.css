@@ -421,10 +421,6 @@ main.wrap {
   gap: 10px;
   white-space: nowrap;
 }
-.divider {
-  height: 21px;
-  border-left: 1px solid var(--line);
-}
 .offline {
   display: flex;
   align-items: center;
@@ -434,29 +430,32 @@ main.wrap {
   font-size: 13px;
   font-weight: 520;
 }
-.experiments,
+.menu {
+  display: flex;
+  gap: 6px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+.menu button,
 .runtime-btn {
   color: var(--muted);
   font-size: 13px;
   border-radius: 6px;
   padding: 9px;
   font-weight: 520;
+  white-space: nowrap;
 }
-.experiments {
-  margin-left: -10px;
+.menu button {
   color: var(--ink-2);
 }
-.experiments svg:last-child {
-  width: 14px;
-}
-.experiments.models-link svg {
+.menu svg {
   width: 16px;
 }
-.experiments[aria-current] {
+.menu [aria-current] {
   color: var(--primary-ink);
   background: var(--tint);
 }
-.experiments:hover,
+.menu button:hover,
 .runtime-btn:hover {
   background-color: var(--page);
   color: var(--primary-ink);
@@ -694,18 +693,13 @@ h3 .count {
   width: 36px;
   height: 36px;
 }
-.empty h1,
+.empty h2,
 .empty h3 {
   color: var(--ink);
 }
 .empty.first {
-  margin: 7vh auto;
-  max-width: 660px;
-  padding: 60px 22px;
-}
-.first .tools {
-  margin-top: 8px;
-  justify-content: center;
+  margin-top: 26px;
+  padding: 44px 22px;
 }
 .live {
   display: flex;

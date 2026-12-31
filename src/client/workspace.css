@@ -39,8 +39,7 @@
 .sheet-top,
 .sheet-actions,
 .drawer-meta,
-.choice-list > :is(button, a),
-.history > button {
+.choice-list > :is(button, a) {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -86,13 +85,11 @@
 .choice-list + .notice {
   margin-top: 15px;
 }
-.history,
 .choice-list {
   display: grid;
   gap: 10px;
 }
-.choice-list > :is(button, a),
-.history > button {
+.choice-list > :is(button, a) {
   color: var(--ink-2);
   text-align: left;
   border: 1px solid var(--line);
@@ -101,17 +98,14 @@
   width: 100%;
   overflow-wrap: anywhere;
 }
-.choice-list > :is(button, a) > span,
-.history > button > div {
+.choice-list > :is(button, a) > span {
   min-width: 0;
   flex: 1;
 }
-.choice-list b,
-.history b {
+.choice-list b {
   color: var(--ink);
 }
-.choice-list small,
-.history p {
+.choice-list small {
   display: block;
   color: var(--muted);
   font-weight: 420;
@@ -124,23 +118,12 @@
   height: 21px;
   color: var(--primary);
 }
-.choice-list > :is(button, a) > svg:last-child,
-.history > button > svg {
+.choice-list > :is(button, a) > svg:last-child {
   color: #8792a6;
 }
-.choice-list > :is(button, a):hover,
-.history > button:hover {
+.choice-list > :is(button, a):hover {
   border-color: #a7cbf1;
   background: #f7fbff;
-}
-.history strong {
-  white-space: nowrap;
-  letter-spacing: -0.2px;
-}
-.history [aria-current] {
-  border-color: #8bbdf2;
-  background: #eaf4ff;
-  color: var(--primary-ink);
 }
 .three-ways {
   grid-template-columns: repeat(3, minmax(0, 1fr));

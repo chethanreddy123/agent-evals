@@ -2,6 +2,19 @@
   .wrap {
     width: 94%;
   }
+  .top-inner {
+    gap: 10px;
+  }
+  .menu {
+    gap: 2px;
+    padding-left: 10px;
+  }
+  .menu button {
+    padding-inline: 8px;
+  }
+  .menu svg {
+    display: none;
+  }
   .summary > section {
     padding: 0 19px;
   }
@@ -41,27 +54,20 @@
   main.wrap {
     padding-top: 24px;
   }
+  /* The menu gets its own line. */
   .top-inner {
-    gap: 10px;
+    height: auto;
+    min-height: 59px;
+    flex-wrap: wrap;
+    padding: 10px 0;
+    gap: 6px 10px;
   }
-  .top-inner:has(.models-link) {
-    gap: 6px;
-  }
-  .top .experiments {
-    margin-left: 0;
-  }
-  .top .models-link svg,
-  .top-inner:has(.models-link) .experiments svg:first-child:not(:last-child) {
-    display: none;
-  }
-  .top .runtime-btn {
-    white-space: nowrap;
-  }
-  .divider {
-    display: none;
-  }
-  .experiments {
-    margin-left: 0;
+  .menu {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: -9px;
+    padding-left: 0;
+    border-left: 0;
   }
   .summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -127,13 +133,6 @@
   h2 {
     font-size: 19px;
   }
-  .top-inner {
-    height: auto;
-    min-height: 59px;
-    flex-wrap: wrap;
-    padding: 10px 0;
-    gap: 5px 9px;
-  }
   .top .primary {
     padding: 6px 9px;
     min-height: 34px;
@@ -147,14 +146,10 @@
     width: 27px;
     height: 27px;
   }
-  .experiments,
   .runtime-btn {
     font-size: 12px;
-    gap: 5px;
-    padding: 6px 0;
-  }
-  .runtime-btn {
     gap: 7px;
+    padding: 6px 0;
   }
   .heading-info {
     flex-basis: 100%;
@@ -365,26 +360,21 @@
   }
 }
 @media (max-width: 540px) {
-  .top .experiments {
-    order: 3;
+  .menu {
+    justify-content: space-between;
+    gap: 0;
+    margin-inline: -6px;
   }
-  .top .runtime-btn {
-    order: 4;
-    width: auto;
-    margin-right: 5px;
+  .menu button {
+    padding: 7px 6px;
+    font-size: 12.5px;
   }
-  .top .primary {
-    margin-left: auto;
-  }
-  .top .experiments::after {
-    content: '';
-  }
-  .top-inner:has(.experiments) {
-    display: grid;
-    grid-template-columns: 1fr auto;
-  }
-  .top-inner .experiments {
-    justify-self: start;
+  /* Shortened on screen, complete for a screen reader. */
+  .top .long {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .tabs button svg {
     display: none;
@@ -472,20 +462,5 @@
   }
   .brand {
     font-size: 16px;
-  }
-}
-
-@media (max-width: 540px) {
-  .top-inner:has(.models-link) {
-    display: flex;
-  }
-  .top-inner:has(.models-link) .brand {
-    flex: 1 1 calc(100% - 160px);
-  }
-  .top .models-link {
-    padding-inline: 7px;
-  }
-  .top .runtime-btn {
-    margin-right: 0;
   }
 }

@@ -3,7 +3,6 @@ import { ref, computed, shallowRef, nextTick, onMounted, onBeforeUnmount } from 
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronDown,
   ChevronRight,
   CircleAlert,
   History,
@@ -24,7 +23,6 @@ import {
   Gauge,
   RefreshCw,
   FileText,
-  Layers,
   Info,
 } from '@lucide/vue';
 import type {
@@ -39,7 +37,8 @@ import type {
 import { unfinishedCells } from '../shared/contract.js';
 import { compare, summarize, telemetry } from '../shared/analysis.js';
 import { regressionSpec } from '../shared/guard.js';
-import { api, busy, dateText, deepCopy, diff, errorText, saveJson, statusLabel } from './ui.js';
+import { api, busy, dateText, deepCopy, errorText, saveJson, statusLabel } from './ui.js';
+import Home from './Home.vue';
 import Overview from './Overview.vue';
 import Models from './Models.vue';
 import TelemetryPage from './Telemetry.vue';
@@ -79,7 +78,9 @@ const entries = computed<ListEntry[]>(
     })) ??
     [],
 );
-const hasOverview = computed(() => entries.value.filter((e) => e.summary).length > 1);
+const recorded = computed(() => entries.value.filter((e) => e.sample && e.summary));
+// A file with one recording opens on that recording.
+const hasOverview = computed(() => Boolean(library.value) || recorded.value.length > 1);
 
 type Tab = 'results' | 'tasks' | 'config' | 'execution' | 'diagnostics';
 const tabs = [
@@ -90,11 +91,19 @@ const tabs = [
   { id: 'execution', title: 'Execution', icon: Activity },
 ] as const;
 /** The pages that are not about one experiment. */
-type Page = 'home' | 'models' | 'telemetry';
-const pageTitle = { home: '', models: 'Models · ', telemetry: 'Telemetry · ' };
-const pageOf = (id: string | null): Page => (id === 'models' || id === 'telemetry' ? id : 'home');
+type Page = 'home' | 'recorded' | 'models' | 'telemetry';
+// Nothing can run in a file or on the read-only site, so the recorded results come first there.
+const recordedPage: Page = recordings ? 'home' : 'recorded';
+const pages = [
+  ...(recordings ? [] : [{ id: 'home', title: 'Experiments', icon: FlaskConical } as const]),
+  { id: recordedPage, title: 'Recorded results', icon: History },
+  { id: 'models', title: 'Models', icon: Cpu },
+  { id: 'telemetry', title: 'Telemetry', icon: Gauge },
+] as const;
+const menu = computed(() => pages.filter((p) => p.id === 'home' || recorded.value.length));
+const pageOf = (id: string | null): Page => pages.find((p) => p.id === id)?.id ?? 'home';
 const page = ref<Page>('home');
-type Dialog = 'history' | 'method' | 'new' | 'stop' | 'runtime' | 'inspect' | 'export' | null;
+type Dialog = 'method' | 'new' | 'stop' | 'runtime' | 'inspect' | 'export' | null;
 const library = shallowRef<Library>(),
   run = shallowRef<Experiment>(),
   loading = ref(true),
@@ -142,7 +151,7 @@ const stopped = computed(() => {
 });
 const highWater = computed(() => run.value?.cells.find((c) => c.state === 'running'));
 const sample = computed(
-  () => library.value?.experiments.find((item) => item.id === run.value?.id)?.sample ?? false,
+  () => entries.value.find((item) => item.id === run.value?.id)?.sample ?? false,
 );
 const totalModels = computed(() =>
   run.value?.spec.baseline.model === run.value?.spec.candidate.model
@@ -182,7 +191,7 @@ function selectExample(id: string) {
 function visit(id: string | null, mode: 'push' | 'replace' | 'none') {
   if (mode !== 'none') {
     // An offline file has no origin, so keep its address and store only the state.
-    const url = recordings ? undefined : id ? '#' + id : location.pathname;
+    const url = !onWeb ? undefined : id ? '#' + id : location.pathname;
     if (mode === 'push') history.pushState({ id }, '', url);
     else history.replaceState({ id }, '', url);
   }
@@ -194,12 +203,13 @@ function visit(id: string | null, mode: 'push' | 'replace' | 'none') {
       heading?.focus({ preventScroll: true });
     });
 }
-function restore(event: PopStateEvent) {
+const place = () => (history.state as { id?: string | null } | null)?.id ?? location.hash.slice(1);
+function restore() {
   if (closing) {
     closing = false;
     return;
   }
-  const id = (event.state as { id?: string | null } | null)?.id ?? location.hash.slice(1);
+  const id = place();
   if (id && id === run.value?.id && !draft.value) modal.value = null;
   else if (id && entries.value.some((e) => e.id === id)) openEntry(id, 'none');
   else if (hasOverview.value) overview('none', pageOf(id));
@@ -240,7 +250,8 @@ function overview(move: 'push' | 'replace' | 'none' = 'push', to: Page = 'home')
   draft.value = null;
   modal.value = null;
   issue.value = '';
-  document.title = pageTitle[to] + 'Agent Evals';
+  document.title =
+    (to === 'home' ? '' : pages.find((p) => p.id === to)!.title + ' · ') + 'Agent Evals';
   visit(to === 'home' ? null : to, move);
   if (!recordings) void watchOverview(revision);
 }
@@ -272,24 +283,19 @@ async function load(target?: string, move: 'push' | 'replace' | 'none' = 'replac
   try {
     issue.value = '';
     const lib = await refresh();
-    const id =
-      target ??
-      lib.experiments.find((e) => e.id === location.hash.slice(1))?.id ??
-      // Several finished comparisons open on the overview. One opens directly.
-      (hasOverview.value ? undefined : lib.experiments[0]?.id);
+    const id = target ?? lib.experiments.find((e) => e.id === location.hash.slice(1))?.id;
     if (id) {
       const next = await api.run(id);
       if (v === revision) display(next, move);
-    } else if (hasOverview.value) overview('replace', pageOf(location.hash.slice(1)));
-    else modal.value = null;
+    } else overview('replace', pageOf(location.hash.slice(1)));
   } catch (e) {
     issue.value = errorText(e);
   } finally {
     loading.value = false;
   }
 }
-async function dialog(d: 'history' | 'runtime') {
-  modal.value = d;
+async function openRuntime() {
+  modal.value = 'runtime';
   try {
     await refresh();
   } catch (e) {
@@ -378,7 +384,12 @@ async function cancel() {
 onMounted(() => {
   window.addEventListener('popstate', restore);
   if (!recordings) return void load();
+  // A reload stays on the same page.
+  const id = place();
+  const saved = recordings.find((r) => r.run.id === id);
   if (!hasOverview.value) display(recordings[0]!.run);
+  else if (saved) display(saved.run, 'replace');
+  else overview('replace', pageOf(id));
   loading.value = false;
 });
 onBeforeUnmount(() => {
@@ -395,38 +406,31 @@ onBeforeUnmount(() => {
         <img :src="mark" alt="" width="32" height="32" />Agent Evals
       </button>
       <div v-else class="brand"><img :src="mark" alt="" width="32" height="32" />Agent Evals</div>
-      <span v-if="recordings" class="offline"
-        ><FileText /> {{ onWeb ? 'Recorded results' : 'Offline report' }}</span
-      >
-      <template v-if="!draft && library">
-        <span class="divider" />
-        <button class="experiments" @click="dialog('history')">
-          <History />Experiments <ChevronDown />
+      <nav v-if="!draft && hasOverview" class="menu" aria-label="Pages">
+        <button
+          v-for="p in menu"
+          :key="p.id"
+          :aria-current="!run && page === p.id ? 'page' : undefined"
+          @click="overview('push', p.id)"
+        >
+          <component :is="p.icon" />{{ p.title }}
         </button>
-      </template>
-      <button
-        v-if="!draft && hasOverview"
-        class="experiments models-link"
-        :aria-current="!run && page === 'models' ? 'page' : undefined"
-        @click="overview('push', 'models')"
+      </nav>
+      <span v-if="recordings" class="offline"
+        ><FileText /> {{ onWeb ? 'Read-only' : 'Offline report' }}</span
       >
-        <Cpu />Models
-      </button>
-      <button
-        v-if="!draft && hasOverview"
-        class="experiments models-link"
-        :aria-current="!run && page === 'telemetry' ? 'page' : undefined"
-        @click="overview('push', 'telemetry')"
-      >
-        <Gauge />Telemetry
-      </button>
-      <button v-if="library" class="runtime-btn" @click="dialog('runtime')">
+      <button v-if="library" class="runtime-btn" @click="openRuntime">
         <span class="led" :class="{ on: library.health.ready }" />{{
           library.health.ready ? 'Hermes ready' : 'Review mode'
         }}
       </button>
-      <button v-if="!draft && library" class="primary" @click="modal = 'new'">
-        <Plus />New experiment
+      <!-- The first page has its own, larger button. -->
+      <button
+        v-if="!draft && library && (run || page !== 'home')"
+        class="primary"
+        @click="modal = 'new'"
+      >
+        <Plus /><span>New<span class="long"> experiment</span></span>
       </button>
     </div>
   </header>
@@ -448,8 +452,12 @@ onBeforeUnmount(() => {
       @start="submit"
     />
     <template v-else-if="run && stats">
-      <button v-if="hasOverview" class="text-button back" @click="overview()">
-        <ArrowLeft />All comparisons
+      <button
+        v-if="hasOverview"
+        class="text-button back"
+        @click="overview('push', sample ? recordedPage : 'home')"
+      >
+        <ArrowLeft />{{ sample ? 'All comparisons' : 'All experiments' }}
       </button>
       <div class="heading-row">
         <div class="heading-info">
@@ -568,51 +576,22 @@ onBeforeUnmount(() => {
       :limit="library?.health.ready ? library.health.budgetUsd : undefined"
       @open="openEntry"
     />
-    <Overview v-else-if="hasOverview" :entries="entries" @open="openEntry" />
-    <section v-else-if="library" class="card empty first">
-      <Layers />
-      <h1>Compare two Hermes agents</h1>
-      <p>Start with 24 appointment requests or define your own tasks and checks.</p>
-      <div class="tools">
-        <button class="primary" @click="edit('example')"><Play />Use sample tasks</button
-        ><button class="secondary" @click="edit('new')">Start blank</button>
-      </div>
-    </section>
+    <Overview
+      v-else-if="hasOverview && page === recordedPage"
+      :entries="entries"
+      @open="openEntry"
+    />
+    <Home
+      v-else-if="library"
+      :entries="entries"
+      :health="library.health"
+      :examples="recorded.length > 0"
+      @open="openEntry"
+      @create="modal = 'new'"
+      @connect="openRuntime"
+      @recorded="overview('push', 'recorded')"
+    />
   </main>
-  <Sheet
-    v-if="modal === 'history' && library"
-    title="Experiments"
-    subtitle="Saved on this device"
-    @close="modal = null"
-  >
-    <div class="history">
-      <button
-        v-for="e in library.experiments"
-        :key="e.id"
-        :aria-current="e.id === run?.id ? 'true' : undefined"
-        @click="openEntry(e.id)"
-      >
-        <div>
-          <b>{{ e.name }}</b>
-          <p>{{ dateText(e.createdAt) }}</p>
-          <span class="tiny"
-            >{{ e.sample ? 'Recorded example' : e.mode === 'rescore' ? 'Rescored' : 'Live run' }} ·
-            {{ e.tasks }} {{ e.tasks === 1 ? 'task' : 'tasks' }} · {{ e.finished }}/{{
-              e.total
-            }}
-            runs</span
-          >
-        </div>
-        <strong>{{
-          e.delta !== null ? diff(e.delta) : statusLabel[e.status]
-        }}</strong><ChevronRight />
-      </button>
-      <p v-if="!library.experiments.length" class="muted">No experiments yet.</p>
-    </div>
-    <template #actions
-      ><button class="primary" @click="modal = 'new'"><Plus />New experiment</button></template
-    >
-  </Sheet>
   <Sheet
     v-if="modal === 'new' && library"
     center
@@ -665,7 +644,7 @@ npm run cloud</pre>
       </section>
     </div>
     <template #actions
-      ><button class="secondary" @click="dialog('runtime')">
+      ><button class="secondary" @click="openRuntime">
         <RefreshCw />Check connection
       </button></template
     >

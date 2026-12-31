@@ -3,7 +3,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { offlineReport } from '../src/server/report.js';
-import type { Experiment } from '../src/shared/contract.js';
+import type { Experiment, Library, ListEntry } from '../src/shared/contract.js';
 const source = JSON.parse(readFileSync('evidence/experiment.json', 'utf8')) as {
   run: Experiment;
   sha256: string;
@@ -302,10 +302,9 @@ test('the guard preview admits when it does not help', async ({ page }) => {
 
 test('the overview answers each comparison and leads to its runs', async ({ page }) => {
   test.skip(!studies.length, 'Only one recorded comparison');
-  await page.goto('/');
-  // Other tests may have saved a rescored copy under "Your experiments".
-  const rows = page.locator('.overview-group').first().locator('.comparison');
-  await expect(page.locator('h1')).toHaveText('Experiments');
+  await page.goto('/#recorded');
+  const rows = page.locator('.comparison');
+  await expect(page.locator('h1')).toHaveText('Recorded results');
   await expect(rows).toHaveCount(studies.length + 1);
   await noMajorAccessibilityIssues(page);
   for (const { run } of studies) {
@@ -329,13 +328,12 @@ test('the overview answers each comparison and leads to its runs', async ({ page
 
 test('the overview explains every recorded result and names each hold', async ({ page }) => {
   test.skip(studies.length < 7, 'Not every comparison is recorded');
-  await page.goto('/');
+  await page.goto('/#recorded');
   const learned = page.getByRole('region', { name: 'Key findings' });
   await expect(learned).toContainText('Higher score on 5 of 5 models');
   await expect(learned).toContainText('No task got worse. Fewer critical misses on 4 of 5.');
   await expect(learned).toContainText('Took 1.9× as long.');
-  const row = (name: string) =>
-    page.locator('.overview-group').first().locator('.comparison').filter({ hasText: name });
+  const row = (name: string) => page.locator('.comparison').filter({ hasText: name });
   await expect(row('Skill on GLM 5.4')).toContainText('p = 0.016');
   await expect(row('Skill on GLM 5.4')).toContainText(/Hold release\s*7 →to 1 of\s*13/);
   await expect(row('Skill on GLM 5.3')).toContainText('5 up, 0 down. Too few changes, needs 6.');
@@ -427,11 +425,13 @@ for (const width of [360, 768, 1360]) {
   test('no horizontal overview overflow at ' + width + 'px', async ({ page }) => {
     test.skip(!studies.length, 'Only one recorded comparison');
     await page.setViewportSize({ width, height: 810 });
-    await page.goto('/');
+    for (const address of ['/', '/#recorded']) {
+      await page.goto(address);
+      await expect(page.locator('h1')).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+      expect(overflow, address).toBe(false);
+    }
     await expect(page.locator('.comparison').first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
-      false,
-    );
   });
 }
 
@@ -450,8 +450,8 @@ for (const width of [360, 768, 1360]) {
 test('the Models page shows each model with its logo, results and experiments', async ({
   page,
 }) => {
-  await page.goto('/');
-  test.skip((await page.locator('.comparison').count()) < 8, 'Needs every recorded comparison');
+  test.skip(studies.length < 7, 'Not every comparison is recorded');
+  await page.goto('/#recorded');
   await button(page, 'Models').click();
   await expect(page.locator('h1')).toHaveText('Models');
   await expect(page).toHaveURL(/#models$/);
@@ -475,7 +475,7 @@ test('the Models page shows each model with its logo, results and experiments', 
   await page.goBack();
   await expect(page.locator('h1')).toHaveText('Models');
   await page.goBack();
-  await expect(page.locator('h1')).toHaveText('Experiments');
+  await expect(page.locator('h1')).toHaveText('Recorded results');
   await page.setViewportSize({ width: 390, height: 844 });
   await button(page, 'Models').click();
   await expect(cards.first()).toBeVisible();
@@ -489,8 +489,8 @@ test('the Models page shows each model with its logo, results and experiments', 
 test('the Telemetry page adds up to the recorded evidence and estimates a new test', async ({
   page,
 }) => {
-  await page.goto('/');
-  test.skip((await page.locator('.comparison').count()) < 8, 'Needs every recorded comparison');
+  test.skip(studies.length < 7, 'Not every comparison is recorded');
+  await page.goto('/#recorded');
   await button(page, 'Telemetry').click();
   await expect(page.locator('h1')).toHaveText('Telemetry');
   await expect(page).toHaveURL(/#telemetry$/);
@@ -531,14 +531,11 @@ const homeHints = {
   'About verdict': 'Not proven means it could be luck.',
   'About critical misses': 'One miss after the change holds the release.',
 };
-// Other tests may have saved a rescored copy, which adds a second list with its own labels.
-const recordedList = (page: Page) => page.locator('.overview-group').first();
 
 test('a hint opens by hover and from the keyboard, and closes with Escape', async ({ page }) => {
   test.skip(!studies.length, 'Only one recorded comparison');
-  await page.goto('/');
-  const list = recordedList(page);
-  const verdict = list.getByRole('button', { name: 'About verdict' });
+  await page.goto('/#recorded');
+  const verdict = page.getByRole('button', { name: 'About verdict' });
   await expect(verdict).toHaveAccessibleDescription(/Below 0\.05 counts\.$/);
   await expect(hint(page)).toHaveCount(0);
 
@@ -557,7 +554,7 @@ test('a hint opens by hover and from the keyboard, and closes with Escape', asyn
   await page.mouse.move(1, 1);
   await expect(hint(page)).toHaveCount(0);
 
-  await list.getByRole('button', { name: 'About before and after' }).focus();
+  await page.getByRole('button', { name: 'About before and after' }).focus();
   for (const text of Object.values(homeHints).slice(1)) {
     await page.keyboard.press('Tab');
     await expect(hint(page)).toHaveCount(1);
@@ -570,7 +567,7 @@ test('a hint opens by hover and from the keyboard, and closes with Escape', asyn
   // Leaving the last label for the first row closes it.
   await page.keyboard.press('Tab');
   await expect(hint(page)).toHaveCount(0);
-  await expect(page.locator('h1')).toHaveText('Experiments');
+  await expect(page.locator('h1')).toHaveText('Recorded results');
 });
 
 test('the difference hint still leads to the full method', async ({ page }) => {
@@ -611,9 +608,9 @@ test.describe('on a touch screen', () => {
         expect(visible).toBe(true);
       };
       await page.setViewportSize({ width, height: 844 });
-      await page.goto('/');
+      await page.goto('/#recorded');
       for (const [name, text] of Object.entries(homeHints)) {
-        const icon = recordedList(page).getByRole('button', { name });
+        const icon = page.getByRole('button', { name });
         const size = (await icon.boundingBox())!;
         expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(24);
         await icon.tap();
@@ -621,8 +618,8 @@ test.describe('on a touch screen', () => {
         await fits();
       }
       // A tap on an icon never opens an experiment. A tap elsewhere closes the hint.
-      await expect(page.locator('h1')).toHaveText('Experiments');
-      expect(new URL(page.url()).hash).toBe('');
+      await expect(page.locator('h1')).toHaveText('Recorded results');
+      expect(new URL(page.url()).hash).toBe('#recorded');
       await page.touchscreen.tap(4, 4);
       await expect(hint(page)).toHaveCount(0);
 
@@ -634,3 +631,182 @@ test.describe('on a touch screen', () => {
     });
   }
 });
+
+/** Other tests save rescored copies, so these replace what the server lists as the user's own. */
+const withOwn = (page: Page, own: (recorded: ListEntry) => ListEntry[] = () => []) =>
+  page.route('**/api/workspace', async (route) => {
+    const response = await route.fetch();
+    const library = (await response.json()) as Library;
+    const recorded = library.experiments.filter((e) => e.sample);
+    const experiments = [...own(recorded[0]!), ...recorded];
+    await route.fulfill({ response, json: { ...library, experiments } });
+  });
+
+test('a new user is led to a first experiment and to the recorded results', async ({ page }) => {
+  await withOwn(page);
+  await page.goto('/');
+  await expect(page.locator('h1')).toHaveText('Experiments');
+  await expect(page.locator('main')).toContainText('No experiments yet');
+  await expect(page.locator('.comparison')).toHaveCount(0);
+  await noMajorAccessibilityIssues(page);
+  await expect(page.locator('main')).toContainText('no model is ready');
+  await button(page, 'How to turn it on').click();
+  await expect(page.getByRole('dialog')).toContainText('npm run live');
+  await page.keyboard.press('Escape');
+  // One clear action. The top bar does not repeat it on this page.
+  await button(page, 'New experiment').click();
+  await expect(page.getByRole('dialog')).toContainText('Use sample tasks');
+  await page.keyboard.press('Escape');
+  await button(page, 'Open the recorded results').click();
+  await expect(page.locator('h1')).toHaveText('Recorded results');
+  await expect(page).toHaveURL(/#recorded$/);
+  await expect(page.locator('main')).toContainText('real Hermes sessions');
+});
+
+test('the first page lists my experiments, newest first, in every state', async ({ page }) => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 30, 9, minute)).toISOString();
+  await withOwn(page, (base) => {
+    const mine = { ...base, sample: false, total: 96, summary: null, delta: null };
+    return [
+      { ...base, id: 'done', name: 'Finished one', sample: false, createdAt: at(1) },
+      {
+        ...mine,
+        id: 'stop',
+        name: 'Broken one',
+        status: 'incomplete',
+        finished: 5,
+        createdAt: at(2),
+      },
+      {
+        ...mine,
+        id: 'off',
+        name: 'Cancelled one',
+        status: 'cancelled',
+        finished: 9,
+        createdAt: at(3),
+      },
+      { ...mine, id: 'wait', name: 'Next one', status: 'queued', finished: 0, createdAt: at(5) },
+      {
+        ...mine,
+        id: 'run',
+        name: 'Current one',
+        status: 'running',
+        finished: 12,
+        createdAt: at(4),
+      },
+    ];
+  });
+  await page.goto('/');
+  const rows = page.locator('.comparison');
+  await expect(rows).toHaveText([
+    /Next one.*Waiting for its turn.*0 of 96 runs finished/s,
+    /Current one.*Running.*12 of 96 runs finished/s,
+    /Cancelled one.*Cancelled.*9 of 96 runs finished/s,
+    /Broken one.*Stopped early.*5 of 96 runs finished/s,
+    /Finished one.*points.*p =/s,
+  ]);
+  await expect(page.getByRole('progressbar', { name: 'Current one progress' })).toBeVisible();
+  await noMajorAccessibilityIssues(page);
+  // The recorded results stay on their own page.
+  await button(page, 'Recorded results').click();
+  await expect(rows).toHaveCount(studies.length + 1);
+  await expect(page.locator('main')).not.toContainText('Finished one');
+});
+
+/** Opens each page, reloads it, then checks the browser's Back and Forward buttons. */
+async function keepsItsPlace(page: Page, first: string) {
+  const heading = page.locator('h1');
+  await expect(heading).toHaveText(first);
+  for (const [name, address] of [
+    ['Models', /#models$/],
+    ['Telemetry', /#telemetry$/],
+  ] as const) {
+    await button(page, name).click();
+    await expect(heading).toHaveText(name);
+    await expect(page).toHaveURL(address);
+    await page.reload();
+    await expect(heading).toHaveText(name);
+    await expect(button(page, name)).toHaveAttribute('aria-current', 'page');
+  }
+  await page.goBack();
+  await expect(heading).toHaveText('Models');
+  await page.goBack();
+  await expect(heading).toHaveText(first);
+  await page.goForward();
+  await expect(heading).toHaveText('Models');
+  await button(page, 'Recorded results').click();
+  await page.locator('.comparison').filter({ hasText: source.run.spec.name }).click();
+  await expect(heading).toHaveText(source.run.spec.name);
+  await page.reload();
+  await expect(heading).toHaveText(source.run.spec.name);
+  await button(page, 'All comparisons').click();
+  await expect(heading).toHaveText('Recorded results');
+  await page.reload();
+  await expect(heading).toHaveText('Recorded results');
+}
+
+test('every page keeps its place after a reload, Back and Forward', async ({ page }) => {
+  test.skip(!studies.length, 'Only one recorded comparison');
+  await page.goto('/');
+  await keepsItsPlace(page, 'Experiments');
+  await expect(page).toHaveURL(/#recorded$/);
+  // My own experiments lead back to the first page instead.
+  const { spec, id } = source.run;
+  const response = await page.request.post('/api/experiments', {
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+    data: { mode: 'rescore', sourceId: id, spec: { ...spec, name: 'My own copy' } },
+  });
+  expect(response.ok()).toBe(true);
+  await page.goto('/');
+  await page.locator('.comparison').filter({ hasText: 'My own copy' }).first().click();
+  await button(page, 'All experiments').click();
+  await expect(page.locator('h1')).toHaveText('Experiments');
+});
+
+test('the read-only site starts with the recorded results and keeps its place', async ({
+  page,
+}) => {
+  test.skip(!studies.length, 'Only one recorded comparison');
+  const html = offlineReport([source.run, ...studies.map((s) => s.run)], 'Agent Evals');
+  await page.route('http://site.test/', (route) =>
+    route.fulfill({ contentType: 'text/html', body: html }),
+  );
+  await page.goto('http://site.test/');
+  await expect(page.locator('.comparison')).toHaveCount(studies.length + 1);
+  await noMajorAccessibilityIssues(page);
+  // Nothing here can run, so nothing offers to.
+  for (const name of ['Experiments', 'New experiment', 'Review mode'])
+    await expect(button(page, name)).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText('No experiments yet');
+  await keepsItsPlace(page, 'Recorded results');
+});
+
+for (const width of [360, 390, 876, 896, 1081]) {
+  test('the menu stays on one line at ' + width + 'px', async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    for (const address of ['/', '/#recorded', '/#telemetry', '/#' + source.run.id]) {
+      await page.goto(address);
+      await expect(page.locator('h1')).toBeVisible();
+      const items = page.getByRole('navigation', { name: 'Pages' }).getByRole('button');
+      await expect(items).toHaveText(['Experiments', 'Recorded results', 'Models', 'Telemetry']);
+      const boxes = await items.evaluateAll((all) =>
+        all.map((e) => {
+          const { left, right, top } = e.getBoundingClientRect();
+          return { left, right, top };
+        }),
+      );
+      expect(new Set(boxes.map((b) => b.top)).size, address).toBe(1);
+      expect(boxes[0]!.left).toBeGreaterThanOrEqual(0);
+      expect(boxes.at(-1)!.right).toBeLessThanOrEqual(width);
+      // The top bar ends where the page content ends.
+      const beyond = await page.evaluate(() => {
+        const edge = document.querySelector('main')!.getBoundingClientRect().right;
+        const last = [...document.querySelectorAll('.top-inner > *')];
+        return Math.max(...last.map((e) => e.getBoundingClientRect().right)) - edge;
+      });
+      expect(beyond, address).toBeLessThan(7);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+      expect(overflow, address).toBe(false);
+    }
+  });
+}

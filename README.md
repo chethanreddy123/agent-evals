@@ -74,8 +74,8 @@ git clone https://github.com/chethanreddy123/agent-evals.git && cd agent-evals
 npm start
 ```
 
-Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locked dependencies and builds the app. You see eight
-finished comparisons, with every answer and trace. **No Node?** Open `OPEN_RESULTS.html` from the submitted ZIP. It works offline
+Open [127.0.0.1:4321](http://127.0.0.1:4321). The first start installs the locked dependencies and builds the app. Open
+**Recorded results** in the menu to see eight finished comparisons, with every answer and trace. **No Node?** Open `OPEN_RESULTS.html` from the submitted ZIP. It works offline
 and shows the submitted version. To run your own, see [Run your own comparison](#run-your-own-comparison).
 
 ## What we found
@@ -248,7 +248,7 @@ They concentrate on what would make a verdict wrong:
 | Define tasks and scoring | [Builder.vue](src/client/Builder.vue), [score.ts](src/shared/score.ts) | New experiment → step 1 |
 | Define configurations: model, skills, memory, tools | [hermes.ts](src/server/hermes.ts), [contract.ts](src/shared/contract.ts) | New experiment → step 2. A recorded comparison exists for each of the four. |
 | Run tasks under each configuration | [coordinator.ts](src/server/coordinator.ts) | `npm run live` or `npm run cloud` |
-| Show which is better, and how confident we are | [analysis.ts](src/shared/analysis.ts), [Overview.vue](src/client/Overview.vue) | First page, then open a row |
+| Show which is better, and how confident we are | [analysis.ts](src/shared/analysis.ts), [Overview.vue](src/client/Overview.vue) | **Recorded results** in the menu, then open a row |
 | Inspect one run to see why it passed or failed | [Inspect.vue](src/client/Inspect.vue) | Select any task |
 | NestJS, Vue 3, TypeScript throughout | [app.ts](src/server/app.ts), [App.vue](src/client/App.vue) | `npm run check` |
 | Runs locally with a single command | [start.mts](scripts/start.mts) | `npm start` |
