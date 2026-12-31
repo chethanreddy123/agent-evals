@@ -166,19 +166,24 @@ The release decision is separate. **One failed run on a critical task means "Hol
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
-  <img alt="The browser sends an experiment to the NestJS API, which saves the full plan in SQLite. For each run it starts a new Hermes process, which reaches the model through a local adapter. The final answer goes to a code grader, the grade is saved in SQLite, and the browser reads the results." src="docs/images/architecture-light.svg">
+  <img alt="The whole application. Your team uses a Vue 3 app, and a pipeline can ask for a release decision. One or more NestJS servers check requests, limit spending, share a queue and grade answers with code. SQLite or Postgres keeps the plan, answers, traces and grades. Each run starts a new Hermes Agent, and a checker sits between it and the local or hosted model. The team then sees if the change is better, if it is safe to release, and why a run failed." src="docs/images/architecture-light.svg">
 </picture>
+
+The numbers in the picture:
 
 1. The browser sends the tasks, both agents and a request key. The key stops a double click from starting two experiments.
 2. The API checks the request and saves the full plan **before** the first model call: 24 tasks × 2 agents × 2 runs = 96.
-3. For each run, it starts a new Hermes process in an empty folder, so nothing carries over from the last task.
-4. Hermes is set up to reach the model through a local adapter. The adapter checks that the right model, message, skill and memory were
+3. The queue takes the next experiment. For each run, it starts a new Hermes process in an empty folder, so nothing carries over from the last task.
+4. Hermes is set up to reach the model through a local adapter, the **checker**. It checks that the right model, message, skill and memory were
    sent, and limits each run to three calls.
-5. The adapter passes the call to the model. API keys stay on this side, so Hermes and the saved evidence never see them.
-6. The answer must match what the adapter saw. Then code grades it.
+5. The checker passes the call to the model. API keys stay on this side, so Hermes and the saved evidence never see them.
+6. The answer must match what the checker saw. Then code grades it.
 7. The answer, trace and grade are saved after every run, so a crash keeps every finished answer. **Resume**
    runs only what is missing.
 8. The browser asks for progress every few seconds, then shows the verdict, the release decision and every trace.
+
+**For a team:** set `DATABASE_URL`, start more than one server, and put your company sign-in in front. All servers share one queue. If one
+stops, another notices after about 30 seconds and finishes its work. See the [operating guide](docs/operations.md).
 
 | Folder | What is in it | Built with |
 | --- | --- | --- |
