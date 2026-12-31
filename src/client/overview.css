@@ -188,7 +188,11 @@
 }
 .verdict-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+}
+.verdict-line small {
+  white-space: nowrap;
 }
 .comparison-answer .tag {
   margin-right: 6px;

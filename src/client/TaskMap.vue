@@ -208,11 +208,16 @@ svg {
 }
 @media (max-width: 900px) {
   .map {
-    margin-top: 0;
     padding: 13px 19px 0;
   }
   .key-note {
     display: none;
+  }
+}
+/* From here on the summary has its own space between rows. */
+@media (max-width: 875px) {
+  .map {
+    margin-top: 0;
   }
 }
 @media (max-width: 680px) {

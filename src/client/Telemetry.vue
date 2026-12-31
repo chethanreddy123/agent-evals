@@ -259,10 +259,10 @@ thead th:first-child {
   padding-left: 14px;
 }
 thead th {
-  color: var(--ink-2);
+  color: var(--muted);
   font-size: 12.5px;
-  font-weight: 560;
-  background: var(--soft);
+  font-weight: 550;
+  background: #f9fbfd;
 }
 tbody tr {
   border-top: 1px solid var(--hair);

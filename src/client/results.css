@@ -118,8 +118,10 @@
   font-size: 19px;
   letter-spacing: -0.25px;
 }
+.effect-number span:not(.tag) {
+  margin-right: 6px;
+}
 .effect-number .tag {
-  margin-left: 10px;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0;

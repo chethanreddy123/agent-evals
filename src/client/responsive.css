@@ -62,6 +62,10 @@
     padding: 10px 0;
     gap: 6px 10px;
   }
+  /* As tall as the button beside it, so the menu does not move on pages without one. */
+  .brand {
+    min-height: 33px;
+  }
   .menu {
     order: 1;
     flex-basis: 100%;

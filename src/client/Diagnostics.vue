@@ -202,6 +202,16 @@ const example = computed(
 .sensitivity article button {
   margin-top: 6px;
 }
+/* The arrow follows the last word, also when the text takes two lines. */
+.sensitivity article button {
+  display: inline;
+  text-align: left;
+}
+.sensitivity article button svg {
+  display: inline;
+  margin-left: 5px;
+  vertical-align: -3px;
+}
 .delta {
   font-size: 13px;
   font-weight: 560;
