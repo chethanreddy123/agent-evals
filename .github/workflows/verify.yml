@@ -17,6 +17,34 @@ jobs:
       - run: npm run evidence
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run test:browser
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        version: [14, 17]
+    services:
+      postgres:
+        image: postgres:${{ matrix.version }}
+        env:
+          POSTGRES_USER: evals
+          POSTGRES_PASSWORD: only-for-this-job
+          POSTGRES_DB: evals
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U evals" --health-interval 5s --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # The same tests as on SQLite, plus the ones that need two servers.
+      - run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://evals:only-for-this-job@127.0.0.1:5432/evals
   container:
     runs-on: ubuntu-latest
     timeout-minutes: 20

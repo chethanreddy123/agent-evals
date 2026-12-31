@@ -25,25 +25,28 @@
 - **No multi-turn conversations.** Each task is one message to a fresh agent.
 - **No learned memory.** Memory is a fixed snapshot loaded before the run.
 - **One tool.** Only the Hermes task list can be enabled. The agent never touches a calendar, browser, shell or email.
-- **One experiment at a time**, up to 50 tasks, 5 repeats and 200 runs. Runs are sequential.
+- **One experiment at a time on each server**, unless `EVAL_WORKERS` is raised. Up to 50 tasks, 5 repeats and 200 runs. Runs inside an experiment are always sequential, so more servers finish more experiments, not one experiment sooner.
 - **No automatic retry of a failed run.** Two engine errors in a row stop the experiment, and any missing pair withholds the verdict. A person chooses **Resume**.
 - **The container was not run on the author's computer.** Its steps were tested one by one without Docker. The GitHub workflow is set up to build and start it.
-- **The queue does not survive a restart.** Waiting experiments are kept as stopped, and each needs **Resume**.
-- **The spending limit is an estimate.** It uses the prices in `scripts/cloud-models.mts` and measured tokens. The first run can pass a very small limit, and a failed call that reports no tokens is charged at a high guess. Set a limit with your provider too.
+- **With SQLite, the queue does not survive a restart.** Waiting experiments are kept as stopped, and each needs **Resume**. With Postgres they stay in line.
+- **A crash is noticed after 30 seconds.** Until then an experiment on a lost Postgres server still shows as running.
+- **Postgres was tested on one computer**, with two servers and version 14. It has not run against a managed service, over an encrypted connection, with a connection pooler or under heavy load. The compose file has not been started.
+- **Results do not move** from SQLite to Postgres.
+- **The spending limits are estimates.** They use the prices in `scripts/cloud-models.mts` and measured tokens. The first run can pass a very small limit, and a failed call that reports no tokens is charged at a high guess. The daily limit sets money aside before each run, so it can be passed only by a run that costs more than expected. Fees from before an upgrade to this version are not counted. Set a limit with your provider too.
 - **Prompts are fingerprinted, not stored in full.** The trace shows the skill, memory, tools, tokens and tool calls. It stores a hash of the complete system prompt instead of its text.
 
 ## Security and privacy
 
 - The app has no login. On a laptop it listens only on `127.0.0.1`. For a team it needs [a sign-in proxy](operations.md), and its safety depends on that proxy being set up correctly.
 - Everyone who can sign in can see, start and cancel every experiment.
-- Tasks, answers and traces are stored unencrypted in `.local/`. Exports contain them too. Use synthetic data.
+- Tasks, answers and traces are stored unencrypted in `.local/` or in your Postgres database. Exports contain them too. Use synthetic data.
 - In hosted mode, prompts are sent to the selected provider. Keys are read from your git-ignored `.env`, stay in the local adapter, and are never passed to Hermes, stored with results or logged.
 - The checksum on each recording detects accidental changes. It is not a signature and does not prove who created the file.
 
 ## Before more than one team uses it
 
-1. Roles, workspaces and a spending limit per team, not only per experiment.
-2. Postgres and isolated workers, so experiments can run side by side on several servers.
+1. Roles, workspaces and a spending limit per team. The daily limit covers everyone together.
+2. Isolated workers. Today each server runs the API and Hermes on the same machine.
 3. More tasks sampled from real, consented traffic, plus a hidden test set.
 4. Human review of disputed labels, and a judge model only after checking it against those labels.
 5. Retention rules and encryption of stored data.

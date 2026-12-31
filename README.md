@@ -55,8 +55,9 @@ What I added, because a higher score is not the same as safe to release:
 What a team needs to [run it every day](docs/operations.md):
 
 - [x] **A queue.** Start several experiments. They run in order
+- [x] **Postgres, if you need more than one server.** They share one queue. If one crashes, the others go on. SQLite stays the default
 - [x] **Resume.** After a crash, graded answers are kept and only the rest runs
-- [x] **A spending limit** for each experiment, $5 unless you change it
+- [x] **Spending limits** for each experiment, $5 unless you change it, and for each day on a shared server
 - [x] **A release gate.** `npm run gate` fails your pipeline when a critical task is missed
 - [x] **Safe to share.** Works behind your company sign-in, and refuses to start on a network without it
 - [x] **A container, health check, activity log and live backups**
@@ -177,7 +178,7 @@ The release decision is separate. **One failed run on a critical task means "Hol
 | Folder | What is in it | Built with |
 | --- | --- | --- |
 | [`src/client`](src/client/) | The app | Vue 3, Vite |
-| [`src/server`](src/server/) | API, run coordinator, Hermes runner, adapter, storage | NestJS, SQLite |
+| [`src/server`](src/server/) | API, run coordinator, Hermes runner, adapter, storage | NestJS, SQLite or Postgres |
 | [`src/shared`](src/shared/) | Data contract, grading and statistics, used by both sides | TypeScript, Zod |
 | [`scripts`](scripts/) | Start commands, hosted model keys and prices, evidence checks | Node.js |
 | [`evidence`](evidence/) | Every answer, grade and trace from the recorded runs | JSON |
@@ -191,7 +192,8 @@ The release decision is separate. **One failed run on a critical task means "Hol
 | **Compare task by task** | Both agents get the same tasks, so a hard task is hard for both. | Few tasks change, so small gains stay "Not proven". |
 | **A new Hermes process per run** | No memory or chat history leaks into the next task. | Startup time is part of every run. |
 | **An adapter between Hermes and the model** | It proves what was really sent, instead of trusting the settings. | It supports one chat format, without streaming. |
-| **SQLite and one run at a time** | Nothing to install, and runs never compete for the laptop. | One server for one team. Several servers would need Postgres and separate workers. |
+| **SQLite first, Postgres when `DATABASE_URL` is set** | Nothing to install on a laptop, and several servers for a team. | Two databases to test. The same tests run on both. |
+| **Runs in one experiment take turns** | The two agents never compete, so their times can be compared. | More servers finish more experiments, not one experiment sooner. |
 | **Critical tasks can block a better score** | An average can hide the one mistake that hurts a customer. | Someone has to choose which tasks are critical. |
 
 The [design document](docs/design.md) goes deeper, and [assumptions](docs/assumptions.md) explains the scope.
@@ -230,7 +232,7 @@ They concentrate on what would make a verdict wrong:
 
 1. **Test on new tasks.** The code rule was written after seeing these results, so it needs tasks it has never seen.
 2. **Use real, consented conversations**, with a second person checking the expected answers.
-3. **Grow past one team:** roles, separate workspaces, Postgres and workers that run side by side.
+3. **Grow past one team:** roles, separate workspaces and isolated workers.
 4. **Start it on every change.** The release gate exists. Next, a new prompt, skill or model should trigger it.
 5. **Add an AI judge for tone**, but only after checking it against human grades.
 

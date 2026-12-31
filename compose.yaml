@@ -1,0 +1,33 @@
+# The app with Postgres, for a team. docs/operations.md explains the settings.
+#   docker compose --env-file evals.env up -d --build
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: evals
+      POSTGRES_DB: evals
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in evals.env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U evals -d evals']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: evals.env
+    environment:
+      DATABASE_URL: postgres://evals:${POSTGRES_PASSWORD}@db:5432/evals
+    # Only this machine can reach the app. The sign-in proxy listens for everyone else.
+    ports:
+      - 127.0.0.1:4321:4321
+    # Time to stop the current run and save that it was interrupted.
+    stop_grace_period: 30s
+volumes:
+  db-data:

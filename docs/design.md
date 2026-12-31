@@ -18,7 +18,7 @@ A desk might send times, propose a change or actually move the visit. That last 
 flowchart TD
     A[Vue 3 workbench] -->|Validated definition + request key| B[NestJS API]
     B --> C[Experiment coordinator]
-    C -->|Persist plan and transitions| D[(SQLite)]
+    C -->|Persist plan and transitions| D[(SQLite or Postgres)]
     C -->|One prompt and configuration| E[Fresh Hermes process]
     E -->|Chat requests| F[Local model adapter]
     F -->|Fixed model and call budget| G[Local MLX server]
@@ -116,12 +116,14 @@ The [offline export](../src/server/report.ts) combines one or more completed exp
 ## Persistence and recovery
 
 - A UUID request key plus the normalized request digest protects retries. The same key and body return the original experiment. Reusing it for a different body conflicts.
-- SQLite stores the header and per-run cells. Short transactions update the affected cell and overall state together. WAL permits consistent reads. No network call holds an open data transaction.
+- [One interface](../src/server/store.ts) hides the database. SQLite is the default, and Postgres is used when `DATABASE_URL` is set. The rules for what may change live in one place and both use them. Either one stores the header and per-run cells. Short transactions update the affected cell and overall state together. No network call holds an open data transaction.
 - `evidence/experiment.json` and every file in `evidence/studies/` are checked and imported as read-only at startup. A changed or invalid recording stops the server instead of being shown.
-- A separate SQLite lock limits each data directory to one coordinator. Experiments wait in a queue in memory and run one at a time, so they never compete for the same model limits. A browser refresh resumes observation through the experiment ID.
-- Cancellation marks unfinished cells and stops the runner. Two consecutive runner errors stop the rest of the batch. On restart, waiting and interrupted experiments stop, and nothing starts by itself, because runs cost money. A late response cannot overwrite a terminal state.
+- With SQLite, a lock limits each data directory to one process, and experiments wait in memory. With Postgres, the queue is in the database. A server claims the oldest waiting experiment with `FOR UPDATE SKIP LOCKED` and holds a 30 second lease, renewed every two seconds. Every write checks the lease under the row lock, by the database clock. A server that was cut off can therefore never overwrite newer work, and it stops its own model call when the lease runs out. Any server may mark an expired experiment as interrupted.
+- One server runs one experiment at a time unless `EVAL_WORKERS` is raised. Runs inside an experiment always take turns, because the time comparison depends on it. A browser refresh resumes observation through the experiment ID.
+- Cancellation marks unfinished cells and stops the runner. Two consecutive runner errors stop the rest of the batch. After a restart, an interrupted experiment never continues by itself, because runs cost money. A waiting one stays in line on Postgres and stops on SQLite. A late response cannot overwrite a terminal state.
 - Resume puts only unfinished cells back in the plan, in their original order. It never replaces a graded answer. If any reply was unusable, such as one cut off or an agent that kept calling its tool, resume is refused, because repeating it until it works would bias the result. Runs repeated after a timeout or an engine error are counted for each agent and shown. It is refused if the runtime settings changed. The experiment records each time it was resumed, and fees of replaced runs still count toward the spending limit.
 - The spending limit stops an experiment when the fees so far, plus the most expensive run so far, would pass it. A call without token counts, or one cut short by an error, crash or cancellation, is charged at a high estimate.
+- The daily limit covers all experiments and servers. Each run sets its expected fee aside in the same transaction that starts it, one start at a time, and the real fee replaces it at the end. A crash leaves the charge in place.
 - The [release gate](../src/shared/analysis.ts) gives a pipeline a yes or no. It holds when evidence is missing, rescored or repeated unevenly, and when more tasks got worse than better, even if too few changed for a firm verdict.
 - Rescoring creates another ID that points to the original. Agent settings, prompts, task order and repeats must match. The server recomputes grades from saved answers, retaining original traces. This is a sensitivity check, never fresh evidence.
 - The [recording verifier](../src/server/protocol.ts) checks the digest, plan, task pairing, session uniqueness, configuration flags, usage and recomputed grades. A digest helps detect file changes. It is not a signature and cannot prove independent authorship.
@@ -130,7 +132,7 @@ The [offline export](../src/server/report.ts) combines one or more completed exp
 
 On a laptop the app accepts only pages from the same computer. For a team it runs [behind a sign-in proxy](operations.md), which proves itself with a secret on every request. The app refuses to listen on a network without one. It has no login of its own, because a company already has one and a second would be weaker.
 
-It is built for one team on one server. The [known limits](limitations.md) list what a larger rollout needs: roles and workspaces first, then Postgres with separate workers, then a hidden test set drawn from real traffic. [Assumptions](assumptions.md) records the choices behind the current scope.
+It is built for one team, on one server or on several that share Postgres. The [known limits](limitations.md) list what a larger rollout needs: roles and workspaces first, then isolated workers, then a hidden test set drawn from real traffic. [Assumptions](assumptions.md) records the choices behind the current scope.
 
 ## Visual design
 

@@ -1,9 +1,11 @@
-// Copies the database while the app is running, then checks the copy.
+// Copies the SQLite database while the app is running, then checks the copy.
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 process.umask(0o077);
+if (process.env.DATABASE_URL)
+  throw Error('This server keeps its data in Postgres. Use pg_dump. See docs/operations.md.');
 const source = join(resolve(process.env.EVAL_DATA ?? '.local/data'), 'runs.sqlite');
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const target = resolve(process.argv[2] ?? `.local/backups/runs-${stamp}.sqlite`);

@@ -93,7 +93,7 @@ The client prints the request key and experiment ID before polling. If the clien
 | --- | --- | --- |
 | `EVAL_PORT` | 4321 | Workbench and experiment client |
 | `MLX_PORT` | 8347 | Managed MLX listener |
-| `EVAL_DATA` | `.local/data` | SQLite data and single-process lock |
+| `EVAL_DATA` | `.local/data` | SQLite data and single-process lock. Not used when `DATABASE_URL` selects [Postgres](operations.md) |
 | `EVAL_MAX_TOKENS` | 256 local, 2048 hosted | Output limit per model call, from 256 to 8192 |
 | `EVAL_BUDGET_USD` | 5 | Most one experiment may spend on model fees. `0` turns the limit off |
 | `EVAL_TIMEOUT_MS` | 120000 | Per-answer deadline from 1 second to 10 minutes |
