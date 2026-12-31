@@ -51,3 +51,5 @@ Both tests, [skill](../sample/store-support.json) and [memory](../sample/store-s
 - A stop at $4 of estimated fees per provider protects against mistakes. The expected total is about $3.
 - OpenAI is included only if a working key is added. No OpenAI result is claimed without one.
 - Added before any OpenAI request: GPT-6 Luna runs both tests. GPT-6.3 Astra runs only the skill test, because it costs about $3 per test. Both use the provider's default temperature, low reasoning effort and up to 8,192 output tokens per call.
+- Added after GPT-6 Luna and before any other GPT model saw a task: these models run on Azure. Of the GPT models deployed there, GPT-6.1 Sol, GPT-5.6 Terra and GPT-5.4 mini run both tests, one from each generation. GPT-6 Sol, GPT-6 Astra, GPT-5.6 Luna and GPT-5.4 are left out to limit cost. GPT-6.3 Astra is not deployed there, so it has no result.
+- The skill average over the five models above stays the planned one. The average that includes the GPT models is shown next to it.

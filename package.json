@@ -11,6 +11,7 @@
     "start": "node scripts/start.mts",
     "live": "node scripts/start.mts --live",
     "cloud": "node --env-file-if-exists=.env scripts/start.mts --cloud",
+    "all": "node --env-file-if-exists=.env scripts/start.mts --cloud --live",
     "study": "node dist/scripts/study.mjs",
     "build": "npm run build:server && vite build",
     "build:server": "tsc -p tsconfig.server.json",

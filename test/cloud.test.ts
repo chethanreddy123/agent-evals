@@ -6,10 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import {
+  availableModels,
   cloudProxy,
   configuredProviders,
   normalizeReply,
   providerRequest,
+  type ChatBody,
+  type LocalBackend,
 } from '../scripts/cloud-proxy.mjs';
 import { cloudModels } from '../scripts/cloud-models.mjs';
 
@@ -31,8 +34,13 @@ const answer = {
   usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 15 },
 };
 
-async function start(t: TestContext, env: NodeJS.ProcessEnv, send: typeof fetch) {
-  const server = cloudProxy(env, send);
+async function start(
+  t: TestContext,
+  env: NodeJS.ProcessEnv,
+  send: typeof fetch,
+  options?: { local?: LocalBackend },
+) {
+  const server = cloudProxy(env, send, options);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
@@ -149,6 +157,54 @@ test('an Azure key goes only to its own Microsoft address', async (t) => {
       () => configuredProviders({ ...env, AZURE_OPENAI_ENDPOINT: bad }),
       /AZURE_OPENAI_ENDPOINT must look like/,
     );
+});
+
+test('only models deployed on Azure are offered', async () => {
+  const access = configuredProviders({
+    AZURE_OPENAI_ENDPOINT: 'https://example.openai.azure.com',
+    AZURE_OPENAI_KEY: 'azure-key',
+    ZHIPU_AI_API_KEY: 'test-key',
+  });
+  const models = await availableModels(access, async (_url, init) => {
+    const { model, messages } = JSON.parse(String(init?.body)) as ChatBody;
+    assert.deepEqual(messages, []);
+    return new Response('{}', { status: model === 'gpt-6-luna' ? 400 : 404 });
+  });
+  assert.deepEqual(
+    models.map((m) => m.id),
+    ['glm-5.4', 'glm-5.3', 'gpt-6-luna'],
+  );
+});
+
+test('a local model can run next to the hosted ones and gets no key', async (t) => {
+  const served = '/models/small';
+  const local = {
+    url: 'http://127.0.0.1:9/v1',
+    models: [
+      {
+        id: 'small',
+        servedId: served,
+        context: 1000,
+        revision: 'small@1',
+        inputPerMillion: 0,
+        outputPerMillion: 0,
+      },
+    ],
+  };
+  const { post } = await start(
+    t,
+    { ZHIPU_AI_API_KEY: 'test-key' },
+    async (url, init) => {
+      assert.equal(String(url), 'http://127.0.0.1:9/v1/chat/completions');
+      assert.equal(new Headers(init?.headers).get('authorization'), null);
+      assert.equal((JSON.parse(String(init?.body)) as ChatBody).model, served);
+      return Response.json({ ...answer, model: served });
+    },
+    { local },
+  );
+  const reply = await post({ ...body, model: 'small' });
+  assert.equal(reply.status, 200);
+  assert.equal(((await reply.json()) as { model: string }).model, 'small');
 });
 
 test('unrelated Google credentials never enable or break another provider', () => {

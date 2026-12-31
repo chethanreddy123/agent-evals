@@ -129,6 +129,39 @@ export function configuredProviders(env: NodeJS.ProcessEnv, send: typeof fetch =
   return access;
 }
 
+/** Azure only has the models someone deployed. An empty request finds them and produces no answer. */
+export async function availableModels(access: Map<Provider, Access>, send: typeof fetch = fetch) {
+  const { azure, url, token } = access.get('openai') ?? {};
+  const found = await Promise.all(
+    cloudModels.map(async (m) => {
+      if (m.provider !== 'openai' || !azure) return access.has(m.provider);
+      const response = await send(url + '/chat/completions', {
+        method: 'POST',
+        headers: { 'api-key': await token!(), 'content-type': 'application/json' },
+        body: JSON.stringify({ model: m.id, messages: [] }),
+        signal: AbortSignal.timeout(15000),
+        redirect: 'error',
+      }).catch(() => undefined);
+      await response?.body?.cancel();
+      return !!response && response.status !== 404;
+    }),
+  );
+  return cloudModels.filter((_, i) => found[i]);
+}
+
+/** The model on this computer, when it is started next to the hosted ones. */
+export interface LocalBackend {
+  url: string;
+  models: {
+    id: string;
+    servedId: string;
+    context: number;
+    revision: string;
+    inputPerMillion: number;
+    outputPerMillion: number;
+  }[];
+}
+
 // Gemini attaches a signature to each tool call and requires it back on the next
 // turn. Hermes does not carry it, so remember it here for the length of a run.
 export function toolSignatures(limit = 200) {
@@ -170,9 +203,13 @@ function errorCode(text: string) {
   }
 }
 
-export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
+export function cloudProxy(
+  env: NodeJS.ProcessEnv,
+  send: typeof fetch = fetch,
+  { models, local }: { models?: CloudModel[]; local?: LocalBackend } = {},
+) {
   const access = configuredProviders(env, send);
-  const enabled = cloudModels.filter((m) => access.has(m.provider));
+  const enabled = models ?? cloudModels.filter((m) => access.has(m.provider));
   const signatures = toolSignatures();
   return createServer(async (req, res) => {
     const reply = (status: number, value: unknown) => {
@@ -186,7 +223,7 @@ export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
     if (req.method === 'GET' && req.url === '/v1/models')
       return reply(200, {
         object: 'list',
-        data: enabled.map(({ id }) => ({ id, object: 'model' })),
+        data: [...enabled, ...(local?.models ?? [])].map(({ id }) => ({ id, object: 'model' })),
       });
     if (req.method !== 'POST' || req.url !== '/v1/chat/completions') return reply(404, {});
     try {
@@ -199,14 +236,29 @@ export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
       }
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as ChatBody;
       const model = enabled.find((m) => m.id === body.model);
-      if (!model || !Array.isArray(body.messages) || body.stream !== false) return reply(400, {});
-      const { url, prefix, token, azure } = access.get(model.provider)!;
+      const nearby = local?.models.find((m) => m.id === body.model);
+      if (!(model || nearby) || !Array.isArray(body.messages) || body.stream !== false)
+        return reply(400, {});
       // Stop paying for an answer once the run was cancelled or timed out.
       const closed = new AbortController();
       res.once('close', () => {
         if (!res.writableEnded) closed.abort();
       });
       const signal = AbortSignal.any([AbortSignal.timeout(115000), closed.signal]);
+      if (!model) {
+        const response = await send(local!.url + '/chat/completions', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ...body, model: nearby!.servedId }),
+          signal,
+          redirect: 'error',
+        });
+        if (!response.ok) return reply(response.status, { error: 'Local model error' });
+        const data = (await response.json()) as Reply;
+        if (data.model !== nearby!.servedId) throw Error('Unexpected model in the response');
+        return reply(200, { ...data, model: nearby!.id });
+      }
+      const { url, prefix, token, azure } = access.get(model.provider)!;
       for (let attempt = 1; ; attempt++) {
         const response = await send(url + '/chat/completions', {
           method: 'POST',

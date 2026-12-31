@@ -25,11 +25,12 @@ if (
   writeFileSync(stamp, key);
 }
 npm('run', 'build');
-if (process.argv.includes('--live')) {
+const local = process.argv.includes('--live');
+if (process.argv.includes('--cloud')) {
+  const cloud = await import(pathToFileURL(resolve('dist/scripts/cloud.mjs')).href);
+  await cloud.launchCloud(local);
+} else if (local) {
   const live = await import(pathToFileURL(resolve('dist/scripts/live.mjs')).href);
   await live.launch();
-} else if (process.argv.includes('--cloud')) {
-  const cloud = await import(pathToFileURL(resolve('dist/scripts/cloud.mjs')).href);
-  await cloud.launchCloud();
 }
 await import(pathToFileURL(resolve('dist/src/server/main.js')).href);
