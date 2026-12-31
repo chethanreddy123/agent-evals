@@ -348,10 +348,14 @@
     font-size: 12px;
     gap: 5px;
   }
+  /* Icon, text, and the button below the text. */
   .notice:has(> button) {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
   }
   .notice button {
+    grid-column: 2;
+    justify-self: start;
     margin-left: 0;
   }
   .builder .secondary,
