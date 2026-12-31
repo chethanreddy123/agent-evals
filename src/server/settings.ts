@@ -114,6 +114,8 @@ export class Settings {
   readonly backend: Backend | null;
   readonly sample = readSpec('sample/appointments.json');
   readonly runtime: Runtime;
+  /** Experiments this server runs at once. Runs inside one experiment never overlap. */
+  readonly workers: number;
   /** Most an experiment may spend on model fees, in USD. 0 turns the limit off. */
   readonly budgetUsd: number | null;
   /** Null means SQLite in the data folder. Private, so printing the settings cannot show it. */
@@ -140,6 +142,12 @@ export class Settings {
           this.sample[side].model = first;
       }
     }
+    this.workers = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(8)
+      .parse(env.EVAL_WORKERS?.trim() || 1);
     this.budgetUsd =
       z.coerce
         .number()

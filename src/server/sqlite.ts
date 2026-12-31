@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,12 +8,15 @@ import { digest } from './protocol.js';
 import {
   Entries,
   alreadyResumed,
+  alreadySaved,
   applyResume,
   applyStop,
   applyTransition,
   columns,
   isBusy,
   readRecording,
+  requireRoom,
+  type Claim,
   type ListRow,
   type StopReason,
   type Store,
@@ -29,6 +33,11 @@ export class SqliteStore implements Store {
   private readonly owner: DatabaseSync;
   private readonly entries = new Entries((id) => this.read(id));
   private closed = false;
+  // One process owns this data, so the queue can live in memory. It does not survive a
+  // restart: nothing on a laptop should start spending money by itself.
+  private queue: string[] = [];
+  private readonly leases = new Map<string, string>();
+  readonly leaseMs = null;
   constructor(dir: string, recordings: string[] = []) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     this.owner = new DatabaseSync(join(dir, 'worker.sqlite'));
@@ -56,7 +65,7 @@ export class SqliteStore implements Store {
     ) STRICT;`);
       for (const { header } of this.rows())
         if (isBusy(JSON.parse(header) as Experiment))
-          this.stop((JSON.parse(header) as Experiment).id, 'interrupted');
+          this.end((JSON.parse(header) as Experiment).id, 'interrupted');
       for (const path of recordings) this.importRecording(path);
     } catch (e) {
       this.shut();
@@ -78,6 +87,8 @@ export class SqliteStore implements Store {
     this.owner.close();
   }
   async close() {
+    if (this.closed) return;
+    for (const id of this.queue.splice(0)) this.end(id, 'interrupted');
     this.shut();
   }
   private transaction<T>(fn: () => T) {
@@ -139,7 +150,9 @@ export class SqliteStore implements Store {
   async insert(run: Experiment, key: string, hash: string) {
     const prior = this.find(key, hash);
     if (prior) return prior;
+    if (isBusy(run)) requireRoom(this.queue.length);
     this.add(run, key, hash, false);
+    if (isBusy(run)) this.queue.push(run.id);
     return run;
   }
   private save(run: Experiment, changed: Cell[]) {
@@ -153,11 +166,38 @@ export class SqliteStore implements Store {
       if (!put.run(JSON.stringify(c), run.id, c.ordinal).changes) throw Error('Missing run');
     }
   }
-  async transition(id: string, next: Cell) {
+  private holds({ id, lease }: Claim) {
+    return this.leases.get(id) === lease;
+  }
+  async claim() {
+    const id = this.queue.shift();
+    if (!id) return null;
+    const lease = randomUUID();
+    this.leases.set(id, lease);
+    return { id, lease };
+  }
+  async renew(claim: Claim) {
+    return this.holds(claim);
+  }
+  async release(claim: Claim) {
+    if (!this.holds(claim)) return;
+    this.leases.delete(claim.id);
+    this.queue.unshift(claim.id);
+  }
+  async expire() {
+    return [];
+  }
+  async waiting() {
+    this.db.prepare('SELECT 1').get();
+    return this.queue.length;
+  }
+  async transition(claim: Claim, next: Cell) {
     return this.transaction(() => {
-      const run = this.get(id);
-      if (!applyTransition(run, next)) return false;
+      const run = this.get(claim.id);
+      if (alreadySaved(run, next)) return true;
+      if (!this.holds(claim) || !applyTransition(run, next)) return false;
       this.save(run, [next]);
+      if (!isBusy(run)) this.leases.delete(run.id);
       return true;
     });
   }
@@ -165,21 +205,28 @@ export class SqliteStore implements Store {
     return this.transaction(() => {
       const run = this.get(id);
       if (alreadyResumed(run, seen)) return false;
-      this.save(run, applyResume(run));
+      const changed = applyResume(run);
+      requireRoom(this.queue.length);
+      this.save(run, changed);
+      this.queue.push(id);
       return true;
     });
   }
-  async ping() {
-    this.db.prepare('SELECT 1').get();
-  }
-  private stop(id: string, reason: StopReason) {
+  private end(id: string, reason: StopReason) {
     return this.transaction(() => {
       const run = this.get(id);
       if (isBusy(run)) this.save(run, applyStop(run, reason));
+      this.queue = this.queue.filter((other) => other !== id);
+      this.leases.delete(id);
       return run;
     });
   }
-  async interrupt(id: string, reason: StopReason) {
-    return this.stop(id, reason);
+  async cancel(id: string) {
+    return this.end(id, 'cancelled');
+  }
+  async stop(claim: Claim, reason: StopReason) {
+    if (!this.holds(claim)) return false;
+    this.end(claim.id, reason);
+    return true;
   }
 }

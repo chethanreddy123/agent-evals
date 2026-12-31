@@ -402,12 +402,14 @@ test('a restart keeps graded answers, starts nothing by itself and can be resume
     const { id } = await first.start({ mode: 'live', spec }, randomUUID());
     const waiting = await first.start({ mode: 'live', spec }, randomUUID());
     while (calls < 3) await wait(5);
+    // On Postgres a waiting experiment would start by itself. queue.test.ts covers that.
+    if (onPostgres) await first.cancel(waiting.id);
     await first.onApplicationShutdown();
     const second = new Coordinator(settings, await database.open(), runner);
     await wait(30);
     assert.equal(calls, 3);
     assert.equal((await second.get(id)).status, 'incomplete');
-    assert.equal((await second.get(waiting.id)).status, 'incomplete');
+    assert.equal((await second.get(waiting.id)).status, onPostgres ? 'cancelled' : 'incomplete');
     await second.resume(id);
     while (['queued', 'running'].includes((await second.get(id)).status)) await wait(5);
     assert.equal((await second.get(id)).status, 'complete');

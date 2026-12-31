@@ -32,7 +32,8 @@ export async function testDatabase() {
   }
   return {
     databaseUrl,
-    open: (recordings: string[] = []) => openStore({ data, databaseUrl }, recordings),
+    open: (recordings: string[] = [], leaseMs?: number) =>
+      openStore({ data, databaseUrl }, recordings, leaseMs),
     /** Runs SQL behind the app's back, to set up a damaged or unusual state. */
     async sql(text: string) {
       if (databaseUrl) return admin(databaseUrl, text);

@@ -60,8 +60,9 @@ test('text a model may return is stored without change', async () => {
   const store = await database.open();
   try {
     const run = await store.insert(experiment(), 'key', 'hash');
+    const claim = (await store.claim())!;
     const cell = { ...run.cells[0]!, state: 'running' as const };
-    assert.ok(await store.transition(run.id, cell));
+    assert.ok(await store.transition(claim, cell));
     const answer = 'nul \u0000 · half \ud83d · quote \' " \\ {}';
     const done = {
       ...cell,
@@ -69,10 +70,10 @@ test('text a model may return is stored without change', async () => {
       answer,
       score: { pass: false, checks: [] },
     };
-    assert.ok(await store.transition(run.id, done));
+    assert.ok(await store.transition(claim, done));
     // Sending the same finished run again is harmless. A different one is refused.
-    assert.ok(await store.transition(run.id, done));
-    await assert.rejects(store.transition(run.id, { ...done, answer: 'other' }), /Invalid run/);
+    assert.ok(await store.transition(claim, done));
+    await assert.rejects(store.transition(claim, { ...done, answer: 'other' }), /Invalid run/);
     assert.equal((await store.read(run.id)).cells[0]!.answer, answer);
   } finally {
     await store.close();

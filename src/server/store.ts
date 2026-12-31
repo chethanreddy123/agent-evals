@@ -1,14 +1,41 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { ConflictException } from '@nestjs/common';
+import {
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import type { Cell, Experiment, ListEntry, Summary, Telemetry } from '../shared/contract.js';
 import { unfinishedCells } from '../shared/contract.js';
 import { chargedCost, pairRows, summarize, telemetry } from '../shared/analysis.js';
 import { digest, now, verifyRecording } from './protocol.js';
 import type { Settings } from './settings.js';
 
-export type StopReason = 'interrupted' | 'cancelled' | 'unavailable' | 'budget';
+export type StopReason = 'interrupted' | 'cancelled' | 'unavailable' | 'budget' | 'settings';
+
+/** Driver messages can name the host, user or database, so only a code is kept. */
+export class DatabaseError extends ServiceUnavailableException {
+  constructor(readonly code: string) {
+    super('The database is not available. Try again in a moment.');
+  }
+}
+
+const MAX_WAITING = 10;
+export function requireRoom(waiting: number) {
+  if (waiting >= MAX_WAITING)
+    throw new HttpException(
+      `The queue is full. Wait for one of the ${MAX_WAITING} waiting experiments to start.`,
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
+}
+
+/** The right to run one experiment. Every claim has a new lease, so an old one stops working. */
+export interface Claim {
+  id: string;
+  lease: string;
+}
 
 /**
  * Where experiments are kept. SQLite serves one process with nothing to install.
@@ -20,18 +47,35 @@ export interface Store {
   read(id: string): Promise<Experiment>;
   /** The experiment an earlier request with this key created, or null. */
   findRequest(key: string, hash: string): Promise<Experiment | null>;
-  /** Saves a new experiment, or returns the one this key already created. */
-  insert(run: Experiment, key: string, hash: string): Promise<Experiment>;
-  /** Saves one step of one run. False if the experiment has stopped in the meantime. */
-  transition(id: string, next: Cell): Promise<boolean>;
   /**
-   * Puts unfinished runs back in the plan. Graded answers stay exactly as they were.
-   * False if someone else resumed it since the caller saw it resumed `seen` times.
+   * Saves a new experiment and puts it in the queue, or returns the one this key already created.
+   * Refused when the queue is full.
+   */
+  insert(run: Experiment, key: string, hash: string): Promise<Experiment>;
+  /**
+   * Puts unfinished runs back in the plan and the experiment at the end of the queue.
+   * Graded answers stay exactly as they were. False if someone else resumed it since the caller saw it resumed `seen` times.
    */
   resume(id: string, seen: number): Promise<boolean>;
-  interrupt(id: string, reason: StopReason): Promise<Experiment>;
-  /** Throws if the database cannot be read. */
-  ping(): Promise<void>;
+  /** Stops a waiting or running experiment, whichever server has it. */
+  cancel(id: string): Promise<Experiment>;
+
+  /** How long a claim lasts without `renew`. Null if this process is the only one. */
+  readonly leaseMs: number | null;
+  /** Takes the oldest waiting experiment. No two callers ever get the same one. */
+  claim(): Promise<Claim | null>;
+  /** False if the claim is no longer valid. The caller must stop working on it. */
+  renew(claim: Claim): Promise<boolean>;
+  /** Gives back an experiment that was claimed and not started. */
+  release(claim: Claim): Promise<void>;
+  /** Saves one step of one run. False, with nothing written, if the claim is no longer valid. */
+  transition(claim: Claim, next: Cell): Promise<boolean>;
+  /** Stops the experiment. False, with nothing written, if the claim is no longer valid. */
+  stop(claim: Claim, reason: StopReason): Promise<boolean>;
+  /** Stops experiments whose server disappeared while running them, and returns their IDs. */
+  expire(): Promise<string[]>;
+  /** Experiments no server has taken yet. Throws if the database cannot be read. */
+  waiting(): Promise<number>;
   close(): Promise<void>;
 }
 
@@ -39,10 +83,11 @@ export interface Store {
 export async function openStore(
   { data, databaseUrl }: Pick<Settings, 'data' | 'databaseUrl'>,
   recordings: string[] = [],
+  leaseMs?: number,
 ): Promise<Store> {
   if (databaseUrl) {
     const { PostgresStore } = await import('./postgres.js');
-    return PostgresStore.open(databaseUrl, recordings);
+    return PostgresStore.open(databaseUrl, recordings, leaseMs);
   }
   const { SqliteStore } = await import('./sqlite.js');
   return new SqliteStore(data, recordings);
@@ -71,13 +116,15 @@ export function readRecording(path: string) {
 export const isBusy = (run: Pick<Experiment, 'status'>) =>
   run.status === 'queued' || run.status === 'running';
 
+/** The same finished run may be sent twice, when a reply from the database was lost. */
+export const alreadySaved = (run: Experiment, next: Cell) =>
+  ['complete', 'error'].includes(next.state) &&
+  isDeepStrictEqual(run.cells[next.ordinal - 1], next);
+
 /** Applies one step to the experiment, or returns false if it has already stopped. */
 export function applyTransition(run: Experiment, next: Cell) {
-  const prev = run.cells[next.ordinal - 1];
-  // The same finished run may be sent twice, when a reply from the database was lost.
-  if (prev && ['complete', 'error'].includes(next.state) && isDeepStrictEqual(prev, next))
-    return true;
   if (!isBusy(run)) return false;
+  const prev = run.cells[next.ordinal - 1];
   if (
     !prev ||
     prev.taskId !== next.taskId ||
@@ -132,13 +179,18 @@ const messages: Record<StopReason, string> = {
   cancelled: 'Cancelled by the operator.',
   unavailable: 'Stopped after consecutive engine errors. Check the model server before retrying.',
   budget: 'Stopped at the spending limit. Raise EVAL_BUDGET_USD to continue.',
+  settings:
+    'The model or runtime settings changed while this experiment waited. Edit a copy instead.',
 };
 /** Marks every unfinished run as stopped and returns them. The caller checks that it is busy. */
 export function applyStop(run: Experiment, reason: StopReason) {
   const changed = run.cells.filter((c) => c.state === 'queued' || c.state === 'running');
   for (const c of changed) {
     c.state = reason === 'interrupted' && c.state === 'running' ? 'error' : 'cancelled';
-    c.error = { kind: reason, message: messages[reason] };
+    c.error = {
+      kind: reason === 'settings' ? 'unavailable' : reason,
+      message: messages[reason],
+    };
   }
   run.status = reason === 'cancelled' ? 'cancelled' : 'incomplete';
   run.endedAt = now();

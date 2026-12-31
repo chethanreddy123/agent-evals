@@ -6,7 +6,7 @@ import { uniqueJson } from '../src/shared/json.js';
 import { grade } from '../src/shared/score.js';
 import { compare, exactSign, pairedInterval, metrics, quantile } from '../src/shared/analysis.js';
 import { digest, newExperiment, plan, rescore, verifyRecording } from '../src/server/protocol.js';
-import { testDatabase } from './database.js';
+import { onPostgres, testDatabase } from './database.js';
 
 const sample = readSpec('sample/appointments.json');
 const cfg = new Settings({});
@@ -207,22 +207,32 @@ test('an interrupted process cannot lose completed rows, double run, or claim a 
   const database = await testDatabase();
   const first = await database.open();
   try {
-    await assert.rejects(database.open(), /Another/);
+    // A data folder belongs to one process. Several servers may share Postgres.
+    if (onPostgres) await (await database.open()).close();
+    else await assert.rejects(database.open(), /Another/);
     const r = newExperiment(sample, runtime);
     await first.insert(r, 'key', 'hash');
+    const claim = (await first.claim())!;
+    assert.equal(claim.id, r.id);
     const row = { ...r.cells[0]!, state: 'running' as const };
-    await first.transition(r.id, row);
-    await assert.rejects(first.transition(r.id, row));
-    await first.transition(r.id, {
+    await first.transition(claim, row);
+    await assert.rejects(first.transition(claim, row));
+    await first.transition(claim, {
       ...row,
       state: 'complete',
       score: { pass: false, checks: [] },
       answer: 'No',
     });
-    await first.transition(r.id, { ...r.cells[1]!, state: 'running' });
+    await first.transition(claim, { ...r.cells[1]!, state: 'running' });
     await first.close();
     const second = await database.open();
     try {
+      if (onPostgres) {
+        // The next server waits for the lease of the stopped one to run out.
+        assert.deepEqual(await second.expire(), []);
+        await database.sql("UPDATE experiments SET lease_until = now() - interval '1 second'");
+        assert.deepEqual(await second.expire(), [r.id]);
+      }
       const saved = await second.read(r.id);
       assert.equal(saved.status, 'incomplete');
       assert.equal(saved.cells[0]!.answer, 'No');
@@ -230,7 +240,7 @@ test('an interrupted process cannot lose completed rows, double run, or claim a 
       assert.equal(saved.cells[2]!.state, 'cancelled');
       assert.equal((await second.findRequest('key', 'hash'))?.id, r.id);
       await assert.rejects(second.findRequest('key', 'other'));
-      assert.equal(await second.transition(r.id, { ...row, state: 'complete' }), false);
+      assert.equal(await second.transition(claim, { ...row, state: 'complete' }), false);
     } finally {
       await second.close();
     }

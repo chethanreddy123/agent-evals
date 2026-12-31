@@ -1,8 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  HttpException,
-  HttpStatus,
   ServiceUnavailableException,
   Logger,
 } from '@nestjs/common';
@@ -18,25 +16,58 @@ import { chargedCost } from '../shared/analysis.js';
 import { grade } from '../shared/score.js';
 import { digest, newExperiment, now, rescore } from './protocol.js';
 import type { Settings } from './settings.js';
-import { isBusy, type Store } from './store.js';
+import { DatabaseError, isBusy, type Claim, type Store } from './store.js';
 import type { Inference } from './hermes.js';
 import { EngineError } from './model-boundary.js';
 import { log } from './log.js';
+import { setTimeout as wait } from 'node:timers/promises';
 import { z } from 'zod';
 
-const MAX_WAITING = 10;
+interface Active {
+  claim: Claim;
+  controller: AbortController;
+  /** Fires if the lease was not renewed in time, so a cut-off server stops spending. */
+  watchdog?: NodeJS.Timeout;
+  done: Promise<void>;
+}
+
+/** Skips a call while the previous one is still going, and never throws. */
+function once(work: () => Promise<void>) {
+  let busy = false;
+  return () => {
+    if (busy) return;
+    busy = true;
+    void work()
+      .catch(() => Logger.error('Could not reach the queue. Trying again soon.', 'Worker'))
+      .finally(() => (busy = false));
+  };
+}
 
 export class Coordinator {
-  private active?: { id: string; controller: AbortController; done: Promise<void> };
-  private waiting: string[] = [];
-  /** Experiments being saved right now. They already count toward the queue limit. */
-  private arriving = 0;
+  private readonly active = new Set<Active>();
+  private filling: Promise<void> = Promise.resolve();
+  private readonly timers: NodeJS.Timeout[] = [];
   private closed = false;
   constructor(
     private readonly settings: Settings,
     private readonly store: Store,
     private readonly runner: Inference,
-  ) {}
+  ) {
+    if (store.leaseMs === null) return;
+    // Other servers share this queue, so look for work, lost servers and lost claims.
+    const every = store.leaseMs / 15;
+    this.timers.push(
+      setInterval(
+        once(() => this.renew()),
+        every,
+      ),
+      setInterval(
+        once(() => this.look()),
+        every,
+      ),
+    );
+    void this.fill();
+  }
   async library(): Promise<Library> {
     const health = await this.settings.health();
     return { health, sample: this.settings.sample, experiments: await this.store.list() };
@@ -67,19 +98,14 @@ export class Coordinator {
     if (this.closed) throw new ServiceUnavailableException('Stopping the worker.');
     prior = await this.store.findRequest(key, hash);
     if (prior) return prior;
-    this.requireRoom();
     if (!health.ready) throw new ServiceUnavailableException(health.reason);
     const { spec } = request;
     if (![spec.baseline, spec.candidate].every((a) => health.enabledModels.includes(a.model)))
       throw new BadRequestException('Select an available model for each configuration.');
     const run = newExperiment(spec, health.runtime);
-    this.arriving++;
-    try {
-      const saved = await this.store.insert(run, key, hash);
-      return saved.id === run.id ? this.enqueue(run.id) : saved;
-    } finally {
-      this.arriving--;
-    }
+    const saved = await this.store.insert(run, key, hash);
+    await this.fill();
+    return this.get(saved.id);
   }
   /** Continues a stopped experiment. Never automatic, because it can spend money. */
   async resume(id: string) {
@@ -97,73 +123,121 @@ export class Coordinator {
       );
     if (!sides.every((side) => health.enabledModels.includes(run.spec[side].model)))
       throw new ConflictException('A model in this experiment is not available now.');
-    this.requireRoom();
     // A second click may have resumed it while the models were being checked.
-    const resumed = await this.store.resume(id, run.resumedAt?.length ?? 0);
-    return resumed ? this.enqueue(id) : this.get(id);
+    await this.store.resume(id, run.resumedAt?.length ?? 0);
+    await this.fill();
+    return this.get(id);
   }
   async health() {
     if (this.closed) throw new ServiceUnavailableException('Stopping the worker.');
     try {
-      await this.store.ping();
+      const waiting = await this.store.waiting();
+      return { status: 'ok', running: this.active.size > 0, waiting };
     } catch {
       throw new ServiceUnavailableException('The database cannot be read.');
     }
-    return { status: 'ok', running: Boolean(this.active), waiting: this.waiting.length };
   }
-  private requireRoom() {
-    if (this.waiting.length + this.arriving >= MAX_WAITING)
-      throw new HttpException(
-        `The queue is full. Wait for one of the ${MAX_WAITING} waiting experiments to start.`,
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-  }
-  private enqueue(id: string) {
-    this.waiting.push(id);
-    this.next();
-    return this.get(id);
-  }
-  // One experiment runs at a time, in the order they were started.
-  private next() {
-    if (this.closed || this.active) return;
-    const id = this.waiting.shift();
-    if (!id) return;
-    const controller = new AbortController();
-    const done = this.process(id, controller.signal)
-      .catch(async () => {
-        Logger.error('Experiment interrupted. No further calls will be made.', 'Worker');
-        try {
-          await this.store.interrupt(id, 'interrupted');
-        } catch {
-          // Storage itself failed. The next start marks this run as interrupted.
-          Logger.error('Could not save the interruption.', 'Worker');
+  /** Takes waiting experiments, oldest first, while this server has room for one more. */
+  private fill() {
+    this.filling = this.filling
+      .then(async () => {
+        while (!this.closed && this.active.size < this.settings.workers) {
+          const asked = performance.now();
+          const claim = await this.store.claim();
+          if (!claim) return;
+          if (this.closed) return await this.store.release(claim);
+          this.run(claim, asked);
         }
       })
+      .catch(() => Logger.error('Could not take the next experiment.', 'Worker'));
+    return this.filling;
+  }
+  private run(claim: Claim, asked: number) {
+    const controller = new AbortController();
+    const entry: Active = { claim, controller, done: Promise.resolve() };
+    this.active.add(entry);
+    this.guard(entry, asked);
+    entry.done = this.process(claim, controller.signal)
+      .catch(async () => {
+        Logger.error('Experiment interrupted. No further calls will be made.', 'Worker');
+        // If storage itself failed, the next start or another server marks this run instead.
+        await this.interrupt(claim);
+      })
       .finally(() => {
-        this.active = undefined;
-        this.next();
+        clearTimeout(entry.watchdog);
+        this.active.delete(entry);
+        if (!this.closed) void this.fill();
       });
-    this.active = { id, controller, done };
+  }
+  /** Counts from before the question was sent, so this server always gives up first. */
+  private guard(entry: Active, asked: number) {
+    if (this.store.leaseMs === null) return;
+    clearTimeout(entry.watchdog);
+    const left = this.store.leaseMs - (performance.now() - asked);
+    entry.watchdog = setTimeout(() => entry.controller.abort(), Math.max(0, left));
+  }
+  private async renew() {
+    await Promise.all(
+      [...this.active].map(async (entry) => {
+        const asked = performance.now();
+        // False means cancelled from another server, or taken away after a long silence.
+        if (await this.store.renew(entry.claim)) this.guard(entry, asked);
+        else entry.controller.abort();
+      }),
+    );
+  }
+  private async look() {
+    for (const experiment of await this.store.expire())
+      log('experiment_stopped', { experiment, reason: 'interrupted', spentUsd: null });
+    await this.fill();
+  }
+  private async interrupt(claim: Claim) {
+    try {
+      await this.store.stop(claim, 'interrupted');
+    } catch {
+      Logger.error('Could not save the interruption.', 'Worker');
+    }
   }
   async cancel(id: string) {
-    const run = await this.store.interrupt(id, 'cancelled');
-    this.waiting = this.waiting.filter((other) => other !== id);
-    if (this.active?.id === id) this.active.controller.abort();
+    const run = await this.store.cancel(id);
+    for (const { claim, controller } of this.active) if (claim.id === id) controller.abort();
     return run;
   }
   async onApplicationShutdown() {
+    if (this.closed) return;
     this.closed = true;
-    for (const id of this.waiting.splice(0)) await this.store.interrupt(id, 'interrupted');
-    if (this.active) {
-      const { id, controller, done } = this.active;
-      await this.store.interrupt(id, 'interrupted');
-      controller.abort();
-      await done;
-    }
+    for (const timer of this.timers) clearInterval(timer);
+    await this.filling;
+    await Promise.all(
+      [...this.active].map(async ({ claim, controller, done }) => {
+        await this.interrupt(claim);
+        controller.abort();
+        await done;
+      }),
+    );
     await this.store.close();
   }
-  private async process(id: string, signal: AbortSignal) {
+  /** An answer may have cost money, so a short database problem must not lose it. */
+  private async save(claim: Claim, cell: Cell, signal: AbortSignal) {
+    for (;;) {
+      try {
+        return await this.store.transition(claim, cell);
+      } catch (e) {
+        if (!(e instanceof DatabaseError) || signal.aborted) throw e;
+        await wait(500);
+      }
+    }
+  }
+  private async process(claim: Claim, signal: AbortSignal) {
+    const { id } = claim;
     const run = await this.get(id);
+    // A waiting experiment can outlive the server that accepted it. Half of it, or all of it, on
+    // other settings would not be the comparison someone asked for.
+    if (digest(run.runtime) !== digest(this.settings.runtime)) {
+      await this.store.stop(claim, 'settings');
+      log('experiment_stopped', { experiment: id, reason: 'settings', spentUsd: 0 });
+      return;
+    }
     const limit = this.settings.budgetUsd;
     const costs = run.cells.map((c) => chargedCost(run, c));
     let spent = costs.reduce((sum, n) => sum + n, run.replacedUsd ?? 0);
@@ -175,13 +249,13 @@ export class Coordinator {
       if (initial.state !== 'queued') continue;
       // Leave room for one more run as costly as the largest so far.
       if (limit !== null && spent + largest > limit) {
-        await this.store.interrupt(id, 'budget');
+        await this.store.stop(claim, 'budget');
         log('experiment_stopped', { experiment: id, reason: 'budget', spentUsd: spent });
         return;
       }
       const task = run.spec.tasks.find((t) => t.id === initial.taskId)!;
       const cell: Cell = { ...initial, state: 'running', startedAt: now() };
-      if (!(await this.store.transition(run.id, cell))) return;
+      if (!(await this.save(claim, cell, signal))) return;
       const begin = performance.now();
       try {
         const result = await this.runner.execute(
@@ -206,7 +280,7 @@ export class Coordinator {
       }
       if (signal.aborted) return;
       cell.latencyMs = Math.round(performance.now() - begin);
-      if (!(await this.store.transition(run.id, cell))) return;
+      if (!(await this.save(claim, cell, signal))) return;
       const cost = chargedCost(run, cell);
       spent += cost;
       largest = Math.max(largest, cost);
@@ -218,7 +292,7 @@ export class Coordinator {
         costUsd: cost,
       });
       if (failures >= 2) {
-        await this.store.interrupt(run.id, 'unavailable');
+        await this.store.stop(claim, 'unavailable');
         log('experiment_stopped', { experiment: id, reason: 'unavailable', spentUsd: spent });
         return;
       }
