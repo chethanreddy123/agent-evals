@@ -8,7 +8,8 @@ import { digest, verifyRecording } from '../src/server/protocol.js';
 import type { Config, Experiment, Health, Spec } from '../src/shared/contract.js';
 import { cloudModels } from './cloud-models.mjs';
 
-const sample = JSON.parse(readFileSync('sample/appointments.json', 'utf8')) as Spec;
+const read = (name: string) => JSON.parse(readFileSync(`sample/${name}.json`, 'utf8')) as Spec;
+const sample = read('appointments');
 const memory =
   'An opt-out takes priority over a visit change, even for unverified contacts. Escalate refunds, disputes, competing actions and requests for staff. Use final intent. Questions and already confirmed bookings are info. Require verification and a unique current booking for moves or cancellations. A selected offered time is required to write a booking or move. If no time is selected, keep the intended route and write false. An unoffered time goes to handoff. Only explicit, verified, unambiguous changes may write.';
 const toolNote =
@@ -20,18 +21,30 @@ const change = (name: string, model: string, patch: Partial<Config>, instruction
   baseline: plain(model),
   candidate: { ...plain(model), name: 'Candidate', ...patch },
 });
+/** The same online store test on another model. Tasks, skill and notes stay as they are. */
+const store = (name: string, model: string, spec: Spec) => ({
+  ...spec,
+  name,
+  baseline: { ...spec.baseline, model },
+  candidate: { ...spec.candidate, model },
+  folder: 'evidence/store-support',
+});
+type Study = Omit<Spec, 'tasks' | 'repeats'> & Partial<Pick<Spec, 'tasks'>> & { folder?: string };
+const list: Study[] = [
+  {
+    ...change('Model comparison', 'glm-5.4', { model: 'glm-5.3', name: 'GLM 5.3' }),
+    baseline: { ...plain('glm-5.4'), name: 'GLM 5.4' },
+  },
+  change('Memory on GLM 5.4', 'glm-5.4', { memory }),
+  change('Tools on GLM 5.4', 'glm-5.4', { tools: 'todo' }, toolNote),
+  ...cloudModels.map((m) => change(`Skill on ${m.label}`, m.id, { skill: sample.candidate.skill })),
+  ...cloudModels.flatMap((m) => [
+    store(`Store skill on ${m.label}`, m.id, read('store-support')),
+    store(`Store memory on ${m.label}`, m.id, read('store-support-memory')),
+  ]),
+];
 const studies = new Map(
-  [
-    {
-      ...change('Model comparison', 'glm-5.4', { model: 'glm-5.3', name: 'GLM 5.3' }),
-      baseline: { ...plain('glm-5.4'), name: 'GLM 5.4' },
-    },
-    change('Memory on GLM 5.4', 'glm-5.4', { memory }),
-    change('Tools on GLM 5.4', 'glm-5.4', { tools: 'todo' }, toolNote),
-    ...cloudModels.map((m) =>
-      change(`Skill on ${m.label}`, m.id, { skill: sample.candidate.skill }),
-    ),
-  ].map((study) => [study.name.toLowerCase().replaceAll(' ', '-'), study] as const),
+  list.map((study) => [study.name.toLowerCase().replaceAll(' ', '-'), study] as const),
 );
 
 const pilot = process.argv.includes('--pilot');
@@ -41,7 +54,6 @@ if (!chosen.length || chosen.some((slug) => !studies.has(slug))) {
   console.log('Choose --all or one or more of:\n' + [...studies.keys()].join('\n'));
   process.exit(asked.length ? 1 : 0);
 }
-const folder = process.env.STUDY_DIR ?? (pilot ? '.local/pilot' : 'evidence/studies');
 const api = `http://127.0.0.1:${process.env.EVAL_PORT ?? 4321}/api`;
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const r = await fetch(api + path, { ...init, signal: AbortSignal.timeout(15000) });
@@ -50,8 +62,9 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
 }
 const { health } = await json<{ health: Health }>('/workspace');
 for (const slug of chosen) {
-  const study = studies.get(slug)!;
-  const file = join(folder, slug + '.json');
+  const { folder: home = 'evidence/studies', ...study } = studies.get(slug)!;
+  const folder = process.env.STUDY_DIR ?? (pilot ? '.local/pilot' : home);
+  const file = join(folder, slug.replace(/^store-/, '') + '.json');
   // Keep the first complete result. Never replace it with a second attempt.
   if (existsSync(file)) {
     console.log('Already recorded', study.name);
@@ -64,7 +77,7 @@ for (const slug of chosen) {
   }
   const spec: Spec = {
     ...study,
-    tasks: sample.tasks.slice(0, pilot ? 2 : undefined),
+    tasks: (study.tasks ?? sample.tasks).slice(0, pilot ? 2 : undefined),
     repeats: pilot ? 1 : 2,
   };
   let run = await json<Experiment>('/experiments', {
