@@ -49,7 +49,7 @@ What I added, because a higher score is not the same as safe to release:
 - [x] **A code rule preview.** Tests one rule on the saved answers, without another model call
 - [x] **A retest set.** One click turns the failures into the next experiment
 - [x] **[Telemetry.](docs/images/telemetry.png)** Tokens, time and fees of every run, and an estimate before you spend
-- [x] **[A Models page.](docs/images/models.png)** All five models, each with and without the skill
+- [x] **[A Models page.](docs/images/models.png)** All five models, each with and without the skill, and a button that checks if a connected model answers
 - [x] **Evidence you can recheck.** `npm run evidence` grades all 960 stored answers again
 
 What a team needs to [run it every day](docs/operations.md):
@@ -210,7 +210,7 @@ The [design document](docs/design.md) goes deeper, and [assumptions](docs/assump
 | `npm run live` | Qwen3 4B on your computer, free | Apple silicon, Git, [uv](https://docs.astral.sh/uv/), 2.3 GB download |
 | `npm run cloud` | GLM, OpenAI or Gemini | Git, uv, and a key in `.env` (copy `.env.example`) |
 
-Then choose **New experiment**. For a quick first run, import [quick-check.json](sample/quick-check.json): 2 tasks, 4 runs. A
+Then choose **New experiment**. Start with **Quick test**: 2 tasks, 4 runs. **Appointment desk** and **Online store** have 24 tasks each. A
 full comparison on GLM 5.4 costs about [$0.34](docs/costs.md) and took 5 to 6 minutes. OpenAI support has unit tests but has not been tried
 with a working key. The [operating guide](docs/running.md) covers other model servers, the command line and troubleshooting.
 
@@ -257,7 +257,7 @@ They concentrate on what would make a verdict wrong:
 | Inspect one run to see why it passed or failed | [Inspect.vue](src/client/Inspect.vue) | Select any task |
 | NestJS, Vue 3, TypeScript throughout | [app.ts](src/server/app.ts), [App.vue](src/client/App.vue) | `npm run check` |
 | Runs locally with a single command | [start.mts](scripts/start.mts) | `npm start` |
-| Sample task set | [appointments.json](sample/appointments.json) | 24 tasks, 13 critical |
+| Sample task set | [appointments.json](sample/appointments.json), [store-support.json](sample/store-support.json) | 24 tasks each, 13 and 12 critical |
 | Assumptions | [assumptions.md](docs/assumptions.md) | |
 | Design document | [design.md](docs/design.md) | |
 | Known limits | [limitations.md](docs/limitations.md) | |
