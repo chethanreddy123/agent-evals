@@ -6,10 +6,7 @@ import { uniqueJson } from '../src/shared/json.js';
 import { grade } from '../src/shared/score.js';
 import { compare, exactSign, pairedInterval, metrics, quantile } from '../src/shared/analysis.js';
 import { digest, newExperiment, plan, rescore, verifyRecording } from '../src/server/protocol.js';
-import { Store } from '../src/server/store.js';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { testDatabase } from './database.js';
 
 const sample = readSpec('sample/appointments.json');
 const cfg = new Settings({});
@@ -206,39 +203,39 @@ test('rescoring creates a separate result and refuses inferred or changed answer
   assert.throws(() => rescore(output, run.spec));
   assert.throws(() => verifyRecording(run));
 });
-test('an interrupted process cannot lose completed rows, double run, or claim a win', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-db-'));
-  const first = new Store(dir);
+test('an interrupted process cannot lose completed rows, double run, or claim a win', async () => {
+  const database = await testDatabase();
+  const first = await database.open();
   try {
-    assert.throws(() => new Store(dir), /Another/);
+    await assert.rejects(database.open(), /Another/);
     const r = newExperiment(sample, runtime);
-    first.insert(r, 'key', 'hash');
+    await first.insert(r, 'key', 'hash');
     const row = { ...r.cells[0]!, state: 'running' as const };
-    first.transition(r.id, row);
-    assert.throws(() => first.transition(r.id, row));
-    first.transition(r.id, {
+    await first.transition(r.id, row);
+    await assert.rejects(first.transition(r.id, row));
+    await first.transition(r.id, {
       ...row,
       state: 'complete',
       score: { pass: false, checks: [] },
       answer: 'No',
     });
-    first.transition(r.id, { ...r.cells[1]!, state: 'running' });
-    first.close();
-    const second = new Store(dir);
+    await first.transition(r.id, { ...r.cells[1]!, state: 'running' });
+    await first.close();
+    const second = await database.open();
     try {
-      const saved = second.read(r.id);
+      const saved = await second.read(r.id);
       assert.equal(saved.status, 'incomplete');
       assert.equal(saved.cells[0]!.answer, 'No');
       assert.equal(saved.cells[1]!.error?.kind, 'interrupted');
       assert.equal(saved.cells[2]!.state, 'cancelled');
-      assert.equal(second.findRequest('key', 'hash')?.id, r.id);
-      assert.throws(() => second.findRequest('key', 'other'));
-      assert.equal(second.transition(r.id, { ...row, state: 'complete' }), false);
+      assert.equal((await second.findRequest('key', 'hash'))?.id, r.id);
+      await assert.rejects(second.findRequest('key', 'other'));
+      assert.equal(await second.transition(r.id, { ...row, state: 'complete' }), false);
     } finally {
-      second.close();
+      await second.close();
     }
   } finally {
-    first.close();
-    rmSync(dir, { recursive: true, force: true });
+    await first.close();
+    await database.remove();
   }
 });

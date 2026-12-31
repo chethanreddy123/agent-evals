@@ -18,18 +18,19 @@ import { chargedCost } from '../shared/analysis.js';
 import { grade } from '../shared/score.js';
 import { digest, newExperiment, now, rescore } from './protocol.js';
 import type { Settings } from './settings.js';
-import type { Store } from './store.js';
+import { isBusy, type Store } from './store.js';
 import type { Inference } from './hermes.js';
 import { EngineError } from './model-boundary.js';
 import { log } from './log.js';
 import { z } from 'zod';
 
 const MAX_WAITING = 10;
-const busy = (run: Experiment) => run.status === 'queued' || run.status === 'running';
 
 export class Coordinator {
   private active?: { id: string; controller: AbortController; done: Promise<void> };
   private waiting: string[] = [];
+  /** Experiments being saved right now. They already count toward the queue limit. */
+  private arriving = 0;
   private closed = false;
   constructor(
     private readonly settings: Settings,
@@ -38,7 +39,7 @@ export class Coordinator {
   ) {}
   async library(): Promise<Library> {
     const health = await this.settings.health();
-    return { health, sample: this.settings.sample, experiments: this.store.list() };
+    return { health, sample: this.settings.sample, experiments: await this.store.list() };
   }
   get(id: string) {
     return this.store.read(id);
@@ -50,22 +51,21 @@ export class Coordinator {
     if (!parsed.success) throw new BadRequestException(readableError(parsed.error));
     const request = parsed.data,
       hash = digest(request);
-    let prior = this.store.findRequest(key, hash);
+    let prior = await this.store.findRequest(key, hash);
     if (prior) return prior;
     if (request.mode === 'rescore') {
-      const source = this.get(request.sourceId!);
+      const source = await this.get(request.sourceId!);
       let run: Experiment;
       try {
         run = rescore(source, request.spec);
       } catch (e) {
         throw new BadRequestException(e instanceof Error ? e.message : 'Invalid source.');
       }
-      this.store.insert(run, key, hash);
-      return run;
+      return this.store.insert(run, key, hash);
     }
     const health = await this.settings.health();
     if (this.closed) throw new ServiceUnavailableException('Stopping the worker.');
-    prior = this.store.findRequest(key, hash);
+    prior = await this.store.findRequest(key, hash);
     if (prior) return prior;
     this.requireRoom();
     if (!health.ready) throw new ServiceUnavailableException(health.reason);
@@ -73,13 +73,18 @@ export class Coordinator {
     if (![spec.baseline, spec.candidate].every((a) => health.enabledModels.includes(a.model)))
       throw new BadRequestException('Select an available model for each configuration.');
     const run = newExperiment(spec, health.runtime);
-    this.store.insert(run, key, hash);
-    return this.enqueue(run.id);
+    this.arriving++;
+    try {
+      const saved = await this.store.insert(run, key, hash);
+      return saved.id === run.id ? this.enqueue(run.id) : saved;
+    } finally {
+      this.arriving--;
+    }
   }
   /** Continues a stopped experiment. Never automatic, because it can spend money. */
   async resume(id: string) {
-    const run = this.get(id);
-    if (busy(run)) return run;
+    const run = await this.get(id);
+    if (isBusy(run)) return run;
     if (!unfinishedCells(run).length)
       throw new ConflictException('There is nothing left to resume.');
     const health = await this.settings.health();
@@ -92,24 +97,22 @@ export class Coordinator {
       );
     if (!sides.every((side) => health.enabledModels.includes(run.spec[side].model)))
       throw new ConflictException('A model in this experiment is not available now.');
-    // A second click may have resumed it while the models were being checked.
-    const latest = this.get(id);
-    if (busy(latest) || latest.resumedAt?.length !== run.resumedAt?.length) return latest;
     this.requireRoom();
-    this.store.resume(id);
-    return this.enqueue(id);
+    // A second click may have resumed it while the models were being checked.
+    const resumed = await this.store.resume(id, run.resumedAt?.length ?? 0);
+    return resumed ? this.enqueue(id) : this.get(id);
   }
-  health() {
+  async health() {
     if (this.closed) throw new ServiceUnavailableException('Stopping the worker.');
     try {
-      this.store.ping();
+      await this.store.ping();
     } catch {
       throw new ServiceUnavailableException('The database cannot be read.');
     }
     return { status: 'ok', running: Boolean(this.active), waiting: this.waiting.length };
   }
   private requireRoom() {
-    if (this.waiting.length >= MAX_WAITING)
+    if (this.waiting.length + this.arriving >= MAX_WAITING)
       throw new HttpException(
         `The queue is full. Wait for one of the ${MAX_WAITING} waiting experiments to start.`,
         HttpStatus.TOO_MANY_REQUESTS,
@@ -127,10 +130,10 @@ export class Coordinator {
     if (!id) return;
     const controller = new AbortController();
     const done = this.process(id, controller.signal)
-      .catch(() => {
+      .catch(async () => {
         Logger.error('Experiment interrupted. No further calls will be made.', 'Worker');
         try {
-          this.store.interrupt(id, 'interrupted');
+          await this.store.interrupt(id, 'interrupted');
         } catch {
           // Storage itself failed. The next start marks this run as interrupted.
           Logger.error('Could not save the interruption.', 'Worker');
@@ -142,24 +145,25 @@ export class Coordinator {
       });
     this.active = { id, controller, done };
   }
-  cancel(id: string) {
-    const run = this.store.interrupt(id, 'cancelled');
+  async cancel(id: string) {
+    const run = await this.store.interrupt(id, 'cancelled');
     this.waiting = this.waiting.filter((other) => other !== id);
     if (this.active?.id === id) this.active.controller.abort();
     return run;
   }
   async onApplicationShutdown() {
     this.closed = true;
-    for (const id of this.waiting.splice(0)) this.store.interrupt(id, 'interrupted');
+    for (const id of this.waiting.splice(0)) await this.store.interrupt(id, 'interrupted');
     if (this.active) {
-      this.store.interrupt(this.active.id, 'interrupted');
-      this.active.controller.abort();
-      await this.active.done;
+      const { id, controller, done } = this.active;
+      await this.store.interrupt(id, 'interrupted');
+      controller.abort();
+      await done;
     }
-    this.store.close();
+    await this.store.close();
   }
   private async process(id: string, signal: AbortSignal) {
-    const run = this.get(id);
+    const run = await this.get(id);
     const limit = this.settings.budgetUsd;
     const costs = run.cells.map((c) => chargedCost(run, c));
     let spent = costs.reduce((sum, n) => sum + n, run.replacedUsd ?? 0);
@@ -171,13 +175,13 @@ export class Coordinator {
       if (initial.state !== 'queued') continue;
       // Leave room for one more run as costly as the largest so far.
       if (limit !== null && spent + largest > limit) {
-        this.store.interrupt(id, 'budget');
+        await this.store.interrupt(id, 'budget');
         log('experiment_stopped', { experiment: id, reason: 'budget', spentUsd: spent });
         return;
       }
       const task = run.spec.tasks.find((t) => t.id === initial.taskId)!;
       const cell: Cell = { ...initial, state: 'running', startedAt: now() };
-      if (!this.store.transition(run.id, cell)) return;
+      if (!(await this.store.transition(run.id, cell))) return;
       const begin = performance.now();
       try {
         const result = await this.runner.execute(
@@ -202,7 +206,7 @@ export class Coordinator {
       }
       if (signal.aborted) return;
       cell.latencyMs = Math.round(performance.now() - begin);
-      if (!this.store.transition(run.id, cell)) return;
+      if (!(await this.store.transition(run.id, cell))) return;
       const cost = chargedCost(run, cell);
       spent += cost;
       largest = Math.max(largest, cost);
@@ -214,7 +218,7 @@ export class Coordinator {
         costUsd: cost,
       });
       if (failures >= 2) {
-        this.store.interrupt(run.id, 'unavailable');
+        await this.store.interrupt(run.id, 'unavailable');
         log('experiment_stopped', { experiment: id, reason: 'unavailable', spentUsd: spent });
         return;
       }

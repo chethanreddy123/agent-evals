@@ -50,8 +50,8 @@ class ExperimentsController {
   }
   @Post('experiments/:id/cancel')
   @HttpCode(200)
-  cancel(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
-    const run = this.coordinator.cancel(id);
+  async cancel(@Param('id', ParseUUIDPipe) id: string, @Req() req: Request) {
+    const run = await this.coordinator.cancel(id);
     audit(req, 'cancel', id);
     return run;
   }
@@ -63,14 +63,14 @@ class ExperimentsController {
     return run;
   }
   @Get('experiments/:id/export')
-  export(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
-    const run = this.coordinator.get(id);
+  async export(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
+    const run = await this.coordinator.get(id);
     res.setHeader('Content-Disposition', `attachment; filename="experiment-${id}.json"`);
     return { sha256: digest(run), run };
   }
   @Get('experiments/:id/report')
-  report(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
-    const html = offlineReport(this.coordinator.get(id));
+  async report(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
+    const html = offlineReport(await this.coordinator.get(id));
     res.attachment(`review-${id}.html`);
     return html;
   }

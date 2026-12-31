@@ -1,0 +1,185 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { Cell, Experiment } from '../shared/contract.js';
+import { digest } from './protocol.js';
+import {
+  Entries,
+  alreadyResumed,
+  applyResume,
+  applyStop,
+  applyTransition,
+  columns,
+  isBusy,
+  readRecording,
+  type ListRow,
+  type StopReason,
+  type Store,
+} from './store.js';
+
+/** Raise this when the tables change, and migrate older data in the constructor. */
+const SCHEMA = 1;
+
+// One process, one connection. Each method does its database work without
+// waiting in between, so two requests can never see half of a change.
+// The second file is a process lease only.
+export class SqliteStore implements Store {
+  private readonly db: DatabaseSync;
+  private readonly owner: DatabaseSync;
+  private readonly entries = new Entries((id) => this.read(id));
+  private closed = false;
+  constructor(dir: string, recordings: string[] = []) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    this.owner = new DatabaseSync(join(dir, 'worker.sqlite'));
+    try {
+      this.owner.exec('BEGIN EXCLUSIVE');
+    } catch {
+      this.owner.close();
+      throw Error('Another Agent Evals process owns this data directory.');
+    }
+    this.db = new DatabaseSync(join(dir, 'runs.sqlite'));
+    try {
+      const version = Number(this.db.prepare('PRAGMA user_version').get()!.user_version);
+      if (version > SCHEMA)
+        throw Error('This data was written by a newer version of Agent Evals. Upgrade the app.');
+      this.db
+        .exec(`PRAGMA user_version=${SCHEMA}; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;
+    CREATE TABLE IF NOT EXISTS experiments(
+     id TEXT PRIMARY KEY, request_key TEXT UNIQUE, request_hash TEXT NOT NULL,
+     header TEXT NOT NULL, sample INTEGER NOT NULL, finished INTEGER NOT NULL,
+     total INTEGER NOT NULL, delta REAL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS cells(
+     experiment TEXT NOT NULL REFERENCES experiments(id), ordinal INTEGER NOT NULL,
+     body TEXT NOT NULL,PRIMARY KEY (experiment,ordinal)
+    ) STRICT;`);
+      for (const { header } of this.rows())
+        if (isBusy(JSON.parse(header) as Experiment))
+          this.stop((JSON.parse(header) as Experiment).id, 'interrupted');
+      for (const path of recordings) this.importRecording(path);
+    } catch (e) {
+      this.shut();
+      throw e;
+    }
+  }
+  private importRecording(path: string) {
+    const { run, sha256 } = readRecording(path);
+    const current = this.db.prepare('SELECT id FROM experiments WHERE id=?').get(run.id);
+    if (!current) this.add(run, null, sha256, true);
+    else if (digest(this.get(run.id)) !== sha256) throw Error(`Stored sample differs from ${path}`);
+    // A study recorded on this machine becomes read-only evidence once it is published.
+    else this.db.prepare('UPDATE experiments SET sample=1 WHERE id=?').run(run.id);
+  }
+  private shut() {
+    if (this.closed) return;
+    this.closed = true;
+    this.db.close();
+    this.owner.close();
+  }
+  async close() {
+    this.shut();
+  }
+  private transaction<T>(fn: () => T) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const value = fn();
+      this.db.exec('COMMIT');
+      return value;
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  private rows() {
+    return this.db
+      .prepare('SELECT header,sample,finished,total,delta FROM experiments ORDER BY rowid DESC')
+      .all() as unknown as (Omit<ListRow, 'sample'> & { sample: number })[];
+  }
+  async list() {
+    const rows = this.rows().map((row) => ({ ...row, sample: !!row.sample }));
+    return Promise.all(rows.map((row) => this.entries.from(row)));
+  }
+  private get(id: string): Experiment {
+    const row = this.db.prepare('SELECT header FROM experiments WHERE id=?').get(id);
+    if (!row) throw new NotFoundException('Experiment not found.');
+    const cells = this.db
+      .prepare('SELECT body FROM cells WHERE experiment=? ORDER BY ordinal')
+      .all(id);
+    return {
+      ...JSON.parse(String(row.header)),
+      cells: cells.map((v) => JSON.parse(String(v.body))),
+    };
+  }
+  async read(id: string) {
+    return this.get(id);
+  }
+  private find(key: string, hash: string) {
+    const row = this.db
+      .prepare('SELECT id,request_hash FROM experiments WHERE request_key=?')
+      .get(key) as unknown as { id: string; request_hash: string } | undefined;
+    if (!row) return null;
+    if (row.request_hash !== hash)
+      throw new ConflictException('This request key already belongs to a different experiment.');
+    return this.get(row.id);
+  }
+  async findRequest(key: string, hash: string) {
+    return this.find(key, hash);
+  }
+  private add(run: Experiment, key: string | null, hash: string, sample: boolean) {
+    const { header, finished, total, delta } = columns(run);
+    this.transaction(() => {
+      this.db
+        .prepare('INSERT INTO experiments VALUES(?,?,?,?,?,?,?,?)')
+        .run(run.id, key, hash, header, Number(sample), finished, total, delta);
+      const add = this.db.prepare('INSERT INTO cells VALUES(?,?,?)');
+      for (const c of run.cells) add.run(run.id, c.ordinal, JSON.stringify(c));
+    });
+  }
+  async insert(run: Experiment, key: string, hash: string) {
+    const prior = this.find(key, hash);
+    if (prior) return prior;
+    this.add(run, key, hash, false);
+    return run;
+  }
+  private save(run: Experiment, changed: Cell[]) {
+    const { header, finished, delta } = columns(run);
+    const updated = this.db
+      .prepare('UPDATE experiments SET header=?,finished=?,delta=? WHERE id=? AND sample=0')
+      .run(header, finished, delta, run.id);
+    if (!updated.changes) throw new ConflictException('This recording cannot be changed.');
+    const put = this.db.prepare('UPDATE cells SET body=? WHERE experiment=? AND ordinal=?');
+    for (const c of changed) {
+      if (!put.run(JSON.stringify(c), run.id, c.ordinal).changes) throw Error('Missing run');
+    }
+  }
+  async transition(id: string, next: Cell) {
+    return this.transaction(() => {
+      const run = this.get(id);
+      if (!applyTransition(run, next)) return false;
+      this.save(run, [next]);
+      return true;
+    });
+  }
+  async resume(id: string, seen: number) {
+    return this.transaction(() => {
+      const run = this.get(id);
+      if (alreadyResumed(run, seen)) return false;
+      this.save(run, applyResume(run));
+      return true;
+    });
+  }
+  async ping() {
+    this.db.prepare('SELECT 1').get();
+  }
+  private stop(id: string, reason: StopReason) {
+    return this.transaction(() => {
+      const run = this.get(id);
+      if (isBusy(run)) this.save(run, applyStop(run, reason));
+      return run;
+    });
+  }
+  async interrupt(id: string, reason: StopReason) {
+    return this.stop(id, reason);
+  }
+}

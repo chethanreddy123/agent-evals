@@ -2,22 +2,20 @@ process.env.EVAL_LOG = 'off';
 import 'reflect-metadata';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import request from 'supertest';
 import { Settings } from '../src/server/settings.js';
 import { Coordinator } from '../src/server/coordinator.js';
-import { Store, recordedEvidence } from '../src/server/store.js';
+import { recordedEvidence } from '../src/server/store.js';
 import { compare, releaseGate } from '../src/shared/analysis.js';
 import { createApplication } from '../src/server/app.js';
 import { EngineError } from '../src/server/model-boundary.js';
 import type { Inference } from '../src/server/hermes.js';
 import { digest } from '../src/server/protocol.js';
 import type { Experiment } from '../src/shared/contract.js';
+import { onPostgres, testDatabase } from './database.js';
 
 async function harness(
   t: TestContext,
@@ -25,7 +23,7 @@ async function harness(
   available = true,
   env: NodeJS.ProcessEnv = {},
 ) {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-api-'));
+  const database = await testDatabase();
   const settings = new Settings(env);
   settings.health = async () => ({
     ready: available,
@@ -34,11 +32,11 @@ async function harness(
     reason: 'No local provider.',
     budgetUsd: settings.budgetUsd,
   });
-  const coordinator = new Coordinator(settings, new Store(dir), runner);
+  const coordinator = new Coordinator(settings, await database.open(), runner);
   const app = await createApplication(coordinator, 4321, settings.shared);
   t.after(async () => {
     await app.close();
-    rmSync(dir, { recursive: true, force: true });
+    await database.remove();
   });
   const http = request(app.getHttpServer());
   const headers = { Host: '127.0.0.1:4321', Origin: 'http://127.0.0.1:4321' };
@@ -382,7 +380,7 @@ test('the spending limit stops an experiment, counts replaced runs and can be ra
 });
 
 test('a restart keeps graded answers, starts nothing by itself and can be resumed', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-restart-'));
+  const database = await testDatabase();
   const settings = new Settings({});
   settings.health = async () => ({
     ready: true,
@@ -400,23 +398,23 @@ test('a restart keeps graded answers, starts nothing by itself and can be resume
   };
   const spec = { ...settings.sample, tasks: settings.sample.tasks.slice(0, 3), repeats: 1 };
   try {
-    const first = new Coordinator(settings, new Store(dir), runner);
+    const first = new Coordinator(settings, await database.open(), runner);
     const { id } = await first.start({ mode: 'live', spec }, randomUUID());
     const waiting = await first.start({ mode: 'live', spec }, randomUUID());
     while (calls < 3) await wait(5);
     await first.onApplicationShutdown();
-    const second = new Coordinator(settings, new Store(dir), runner);
+    const second = new Coordinator(settings, await database.open(), runner);
     await wait(30);
     assert.equal(calls, 3);
-    assert.equal(second.get(id).status, 'incomplete');
-    assert.equal(second.get(waiting.id).status, 'incomplete');
+    assert.equal((await second.get(id)).status, 'incomplete');
+    assert.equal((await second.get(waiting.id)).status, 'incomplete');
     await second.resume(id);
-    while (['queued', 'running'].includes(second.get(id).status)) await wait(5);
-    assert.equal(second.get(id).status, 'complete');
+    while (['queued', 'running'].includes((await second.get(id)).status)) await wait(5);
+    assert.equal((await second.get(id)).status, 'complete');
     assert.equal(calls, 3 + 4);
     await second.onApplicationShutdown();
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    await database.remove();
   }
 });
 
@@ -457,16 +455,16 @@ test('a shared app answers only the proxy, but lets a probe check its health', a
   await http.post('/api/health').set('Host', '10.0.0.7:4321').send({}).expect(403);
 });
 
-test('data from a newer version is refused instead of damaged', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'agent-schema-'));
+test('data from a newer version is refused instead of damaged', async () => {
+  const database = await testDatabase();
   try {
-    new Store(dir).close();
-    const db = new DatabaseSync(join(dir, 'runs.sqlite'));
-    db.exec('PRAGMA user_version=99');
-    db.close();
-    assert.throws(() => new Store(dir), /newer version/);
+    await (await database.open()).close();
+    await database.sql(
+      onPostgres ? 'UPDATE schema_version SET version=99' : 'PRAGMA user_version=99',
+    );
+    await assert.rejects(database.open(), /newer version/);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    await database.remove();
   }
 });
 

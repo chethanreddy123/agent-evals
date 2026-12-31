@@ -88,7 +88,24 @@ function sharedAccess(env: NodeJS.ProcessEnv, bind: string): Shared | null {
   return { host, origin, secret };
 }
 
+/** Checks the address without ever repeating it, because it holds a password. */
+function databaseAddress(value: string | undefined) {
+  if (!value?.trim()) return null;
+  let protocol = '';
+  try {
+    protocol = new URL(value.trim()).protocol;
+  } catch {
+    /* refused below */
+  }
+  if (protocol !== 'postgres:' && protocol !== 'postgresql:')
+    throw Error(
+      'DATABASE_URL must look like postgres://user:password@host:5432/name. Percent-encode special characters.',
+    );
+  return value.trim();
+}
+
 export class Settings {
+  readonly #databaseUrl: string | null;
   readonly port: number;
   readonly bind: string;
   readonly shared: Shared | null;
@@ -99,6 +116,10 @@ export class Settings {
   readonly runtime: Runtime;
   /** Most an experiment may spend on model fees, in USD. 0 turns the limit off. */
   readonly budgetUsd: number | null;
+  /** Null means SQLite in the data folder. Private, so printing the settings cannot show it. */
+  get databaseUrl() {
+    return this.#databaseUrl;
+  }
   constructor(env: NodeJS.ProcessEnv = process.env) {
     this.port = z.coerce
       .number()
@@ -108,6 +129,7 @@ export class Settings {
       .parse(env.EVAL_PORT ?? 4321);
     this.bind = z.union([z.ipv4(), z.ipv6()]).parse(env.EVAL_BIND || '127.0.0.1');
     this.shared = sharedAccess(env, this.bind);
+    this.#databaseUrl = databaseAddress(env.DATABASE_URL);
     this.data = resolve(env.EVAL_DATA ?? '.local/data');
     this.hermes = commandPath(env.HERMES_BIN || 'hermes');
     this.backend = env.EVAL_BACKEND ? backendSchema.parse(JSON.parse(env.EVAL_BACKEND)) : null;
