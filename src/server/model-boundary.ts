@@ -49,7 +49,7 @@ const chat = z.object({
     .optional(),
 });
 const count = z.number().int().nonnegative();
-const completion = z.object({
+export const completion = z.object({
   model: z.string(),
   choices: z
     .array(
@@ -76,7 +76,7 @@ function respond(res: ServerResponse, status: number, object: unknown) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(object));
 }
-async function readLimited(input: AsyncIterable<Uint8Array>) {
+export async function readLimited(input: AsyncIterable<Uint8Array>) {
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of input) {

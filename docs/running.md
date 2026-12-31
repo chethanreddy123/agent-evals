@@ -120,6 +120,7 @@ The client prints the request key and experiment ID before polling. If the clien
 | GET | `/api/experiments/:id` | Current status and all planned attempts |
 | POST | `/api/experiments/:id/cancel` | Cancel unfinished work. Use an empty JSON object. |
 | POST | `/api/experiments/:id/resume` | Run only what is missing in a stopped experiment. Use an empty JSON object. |
+| POST | `/api/models/check` | Send one short message to a connected model. JSON with `model`. Refused while an experiment runs. |
 | GET | `/api/health` | 200 while the server and database work |
 | GET | `/api/experiments/:id/export` | Download the snapshot and its digest |
 | GET | `/api/experiments/:id/report` | Download a self-contained HTML report. Unfinished experiments return 409. |

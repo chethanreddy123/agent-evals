@@ -124,6 +124,8 @@ export class Settings {
   get databaseUrl() {
     return this.#databaseUrl;
   }
+  /** How long a model check may take, and the pause before the same model can be checked again. */
+  readonly check = { timeoutMs: 15000, pauseMs: 10000 };
   constructor(env: NodeJS.ProcessEnv = process.env) {
     this.port = z.coerce
       .number()

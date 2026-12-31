@@ -62,6 +62,15 @@ class ExperimentsController {
     audit(req, 'resume', id);
     return run;
   }
+  @Post('models/check')
+  @HttpCode(200)
+  async check(@Body() input: unknown, @Req() req: Request) {
+    const result = await this.coordinator.check(input);
+    // It can cost money, so it is recorded like the other actions.
+    const { model, ok, ms } = result;
+    log('audit', { action: 'check', model, ok: String(ok), ms, user: userOf(req) });
+    return result;
+  }
   @Get('experiments/:id/export')
   async export(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
     const run = await this.coordinator.get(id);
@@ -87,9 +96,11 @@ class Application {
 }
 
 const HEALTH = '/api/health';
-/** Records who changed what. The user comes from the sign-in proxy, or is null on a laptop. */
+/** The user comes from the sign-in proxy, or is null on a laptop. */
+const userOf = (req: Request) => (req.res?.locals.user as string | undefined) ?? null;
+/** Records who changed what. */
 function audit(req: Request, action: string, experiment: string) {
-  log('audit', { action, experiment, user: (req.res?.locals.user as string | undefined) ?? null });
+  log('audit', { action, experiment, user: userOf(req) });
 }
 function sameSecret(given: string | string[] | undefined, expected: string) {
   const hash = (value: string) => createHash('sha256').update(value).digest();

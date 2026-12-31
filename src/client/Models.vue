@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { ArrowRight, ChevronRight, Cpu, Scale } from '@lucide/vue';
-import type { ListEntry, Summary } from '../shared/contract.js';
+import type { ListEntry, ModelRate, Summary } from '../shared/contract.js';
 import { sides } from '../shared/contract.js';
 import { answers, factorName, rate, time } from './ui.js';
 import { isStore, known, modelPlace } from './models.js';
+import ModelStatus from './ModelStatus.vue';
 
-const props = defineProps<{ entries: ListEntry[] }>();
+/** Without `connected`, this is the read-only site or the offline file, which cannot check. */
+const props = defineProps<{ entries: ListEntry[]; connected?: ModelRate[] }>();
 defineEmits<{ open: [id: string] }>();
 type Finished = ListEntry & { summary: Summary };
 const factors = ['skill', 'model', 'memory', 'tools'];
@@ -17,6 +19,7 @@ const recorded = computed(() =>
 );
 const models = computed(() => {
   const ids = new Set(recorded.value.flatMap((e) => sides.map((s) => e.summary[s].model)));
+  for (const { id } of props.connected ?? []) ids.add(id);
   return [...ids]
     .sort((a, b) => modelPlace(a) - modelPlace(b))
     .map((id) => {
@@ -26,6 +29,7 @@ const models = computed(() => {
       return {
         id,
         info: known[id],
+        rate: props.connected?.find((c) => c.id === id),
         used,
         // Half of a model comparison belongs to each model.
         runs: used.reduce(
@@ -36,6 +40,7 @@ const models = computed(() => {
       };
     });
 });
+const compared = computed(() => models.value.filter((m) => m.used.length).length);
 const tested = computed(() => models.value.filter((m) => m.skill));
 const improved = computed(() => tested.value.filter((m) => (m.skill!.delta ?? 0) > 0).length);
 const fee = (n: number | null) => (n === null ? 'Unpriced' : n === 0 ? '$0' : '$' + n.toFixed(2));
@@ -44,7 +49,7 @@ const fee = (n: number | null) => (n === null ? 'Unpriced' : n === 0 ? '$0' : '$
   <div class="overview-intro">
     <h1>Models</h1>
     <p>
-      Same tasks, same skill, {{ models.length }} models.
+      Same tasks, same skill, {{ compared }} models.
       <template v-if="tested.length"
         >The skill raised the score on {{ improved }} of {{ tested.length }}.</template
       >
@@ -63,6 +68,13 @@ const fee = (n: number | null) => (n === null ? 'Unpriced' : n === 0 ? '$0' : '$
           </p>
         </div>
       </header>
+      <ModelStatus
+        v-if="connected"
+        :id="m.id"
+        :name="m.info?.name ?? m.id"
+        :connected="Boolean(m.rate)"
+        :free="m.rate?.inputPerMillion === 0"
+      />
       <template v-if="m.skill">
         <div class="scores">
           <span v-for="side in sides" :key="side" class="mini-rate">
@@ -102,7 +114,8 @@ const fee = (n: number | null) => (n === null ? 'Unpriced' : n === 0 ? '$0' : '$
           </div>
         </dl>
       </template>
-      <footer>
+      <p v-if="!m.used.length" class="muted">No recorded results for this model.</p>
+      <footer v-else>
         <span class="muted">{{ m.runs }} runs. Open a test:</span>
         <div>
           <button v-for="e in m.used" :key="e.id" class="text-button" @click="$emit('open', e.id)">

@@ -795,6 +795,11 @@ test('the read-only site starts with the recorded results and keeps its place', 
   for (const name of ['Experiments', 'New experiment', 'No model'])
     await expect(button(page, name)).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText('No experiments yet');
+  await button(page, 'Models').click();
+  await expect(page.locator('article.model')).toHaveCount(5);
+  await expect(button(page, /^Check/)).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText('Not connected');
+  await page.goto('http://site.test/');
   await keepsItsPlace(page, 'Recorded results');
 });
 
@@ -1004,4 +1009,66 @@ test('a Telemetry row opens from any cell, and its numbers line up', async ({ pa
   }
   await row.locator('td').last().click();
   await expect(page.locator('h1')).toHaveText('Tools on GLM 5.4');
+});
+
+test('a model is checked only on request, and its card shows the result', async ({ page }) => {
+  test.skip(studies.length < 7, 'Not every comparison is recorded');
+  const priced = (id: string, price: number) => ({
+    id,
+    context: 64000,
+    revision: 'test',
+    inputPerMillion: price,
+    outputPerMillion: price,
+  });
+  await page.route('**/api/workspace', async (route) => {
+    const response = await route.fetch();
+    const library = (await response.json()) as Library;
+    library.health.runtime.models = [
+      priced('glm-5.4', 1),
+      priced('gemini-3.8-flash', 1),
+      priced('Qwen3-4B-Instruct-2507-4bit', 0),
+      priced('new-model', 1),
+    ];
+    await route.fulfill({ response, json: library });
+  });
+  const asked: string[] = [];
+  await page.route('**/api/models/check', async (route) => {
+    const { model } = route.request().postDataJSON() as { model: string };
+    asked.push(model);
+    if (model.startsWith('Qwen'))
+      return route.fulfill({ status: 409, json: { message: 'An experiment is running.' } });
+    const ok = model === 'glm-5.4';
+    const problem = ok ? null : 'The provider’s usage limit is reached.';
+    const checkedAt = '2026-12-31T05:12:00.000Z';
+    await route.fulfill({ json: { model, ok, ms: 1240, checkedAt, problem } });
+  });
+  await page.goto('/#models');
+  const card = (name: string) => page.locator('article.model').filter({ hasText: name });
+  await expect(card('GLM 5.4')).toContainText('Not checked yet');
+  await expect(card('GLM 5.4')).toContainText('Costs a fraction of a cent');
+  await expect(card('Qwen3 4B')).toContainText('Free, runs locally');
+  await expect(card('GLM 5.3')).toContainText('Not connected');
+  await expect(card('GLM 5.3').getByRole('button', { name: /^Check/ })).toHaveCount(0);
+  // Connected, but never recorded.
+  await expect(card('new-model')).toContainText('No recorded results for this model.');
+  await expect(page.locator('.overview-intro')).toContainText('5 models');
+  expect(asked).toEqual([]);
+
+  await button(page, 'Check GLM 5.4').click();
+  await expect(card('GLM 5.4').getByRole('status')).toHaveText(
+    /Working\s*1\.2 s · \d+:\d\d\s[AP]M/,
+  );
+  await button(page, 'Check Gemini 3.8 Flash').click();
+  await expect(card('Gemini 3.8 Flash')).toContainText('Not working');
+  await expect(card('Gemini 3.8 Flash')).toContainText('usage limit is reached');
+  await button(page, 'Check Qwen3 4B').click();
+  await expect(card('Qwen3 4B')).toContainText('An experiment is running.');
+  await expect(card('Qwen3 4B')).toContainText('Not checked yet');
+  expect(asked).toEqual(['glm-5.4', 'gemini-3.8-flash', 'Qwen3-4B-Instruct-2507-4bit']);
+  await noMajorAccessibilityIssues(page);
+  // The result stays after a visit to another page, and nothing is sent again.
+  await button(page, 'Telemetry').click();
+  await button(page, 'Models').click();
+  await expect(button(page, 'Check again GLM 5.4')).toBeVisible();
+  expect(asked).toHaveLength(3);
 });

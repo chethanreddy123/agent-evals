@@ -291,6 +291,15 @@ export interface Health {
   /** Model fees allowed per experiment in USD. Null means no limit. */
   budgetUsd: number | null;
 }
+/** The result of asking one connected model for a very short reply. */
+export interface ModelCheck {
+  model: string;
+  ok: boolean;
+  ms: number;
+  checkedAt: string;
+  /** One plain reason when the model did not answer. */
+  problem: string | null;
+}
 export interface Library {
   sample: Spec;
   experiments: ListEntry[];

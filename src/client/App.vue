@@ -598,7 +598,12 @@ onBeforeUnmount(() => {
       />
       <RunDetails v-else :view="tab" :run="run" @inspect="inspect" />
     </template>
-    <Models v-else-if="hasOverview && page === 'models'" :entries="entries" @open="openEntry" />
+    <Models
+      v-else-if="hasOverview && page === 'models'"
+      :entries="entries"
+      :connected="library?.health.runtime.models"
+      @open="openEntry"
+    />
     <TelemetryPage
       v-else-if="hasOverview && page === 'telemetry'"
       :entries="entries"

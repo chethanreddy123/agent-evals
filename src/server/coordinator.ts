@@ -29,6 +29,7 @@ import {
 } from './store.js';
 import type { Inference } from './hermes.js';
 import { EngineError } from './model-boundary.js';
+import { ModelChecks } from './check.js';
 import { log } from './log.js';
 import { setTimeout as wait } from 'node:timers/promises';
 import { z } from 'zod';
@@ -68,11 +69,13 @@ export class Coordinator {
   private filling: Promise<void> = Promise.resolve();
   private readonly timers: NodeJS.Timeout[] = [];
   private closed = false;
+  private readonly checks: ModelChecks;
   constructor(
     private readonly settings: Settings,
     private readonly store: Store,
     private readonly runner: Inference,
   ) {
+    this.checks = new ModelChecks(settings);
     if (store.leaseMs === null) return;
     // Other servers share this queue, so look for work, lost servers and lost claims.
     const every = store.leaseMs / 15;
@@ -166,6 +169,13 @@ export class Coordinator {
       );
     }
   }
+  /** Checks that one model answers. Refused while this server runs an experiment. */
+  check(body: unknown) {
+    if (this.closed) throw new ServiceUnavailableException('Stopping the worker.');
+    if (this.active.size)
+      throw new ConflictException('An experiment is running. Check the model when it is done.');
+    return this.checks.run(body);
+  }
   async health() {
     if (this.closed) throw new ServiceUnavailableException('Stopping the worker.');
     try {
@@ -194,6 +204,7 @@ export class Coordinator {
     const controller = new AbortController();
     const entry: Active = { claim, controller, done: Promise.resolve() };
     this.active.add(entry);
+    this.checks.stop();
     this.guard(entry, asked);
     entry.done = this.process(claim, controller.signal)
       .catch(async () => {
@@ -244,6 +255,7 @@ export class Coordinator {
   async onApplicationShutdown() {
     if (this.closed) return;
     this.closed = true;
+    this.checks.stop();
     for (const timer of this.timers) clearInterval(timer);
     await this.filling;
     await Promise.all(

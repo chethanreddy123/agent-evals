@@ -204,10 +204,16 @@ export function cloudProxy(env: NodeJS.ProcessEnv, send: typeof fetch = fetch) {
           return reply(200, normalizeReply(model, data));
         }
         // No answer was produced, so repeating a throttled request cannot pick a better one.
-        const retry = response.status === 429 || response.status === 503;
-        const code = errorCode(await response.text());
+        // A model check reports the first answer instead.
+        const checking = req.headers['x-evals-check'] === '1';
+        const retry = !checking && (response.status === 429 || response.status === 503);
+        const detail = await response.text();
+        const code = errorCode(detail);
         console.error(`${model.id} HTTP ${response.status} ${code}, attempt ${attempt}`);
-        if (!retry || attempt === 4) return reply(response.status, { error: 'Provider error' });
+        // Google answers 400, not 401, to an API key that it does not accept.
+        const refused = checking && /API_KEY_INVALID|API key not valid/.test(detail);
+        if (!retry || attempt === 4)
+          return reply(refused ? 401 : response.status, { error: 'Provider error' });
         await wait(2000 * 2 ** attempt, undefined, { signal });
       }
     } catch (e) {

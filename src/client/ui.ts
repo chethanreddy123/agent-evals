@@ -1,4 +1,11 @@
-import type { Check, Experiment, Library, RequestSpec, Status } from '../shared/contract.js';
+import type {
+  Check,
+  Experiment,
+  Library,
+  ModelCheck,
+  RequestSpec,
+  Status,
+} from '../shared/contract.js';
 const number = new Intl.NumberFormat('en-US');
 export const format = (n: number | null) => (n === null ? '—' : number.format(n));
 export const rate = (n: number | null) =>
@@ -93,8 +100,8 @@ export const deepCopy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch('/api/' + path, {
-    ...init,
     signal: AbortSignal.timeout(12000),
+    ...init,
     redirect: 'error',
   });
   if (!response.ok) {
@@ -119,6 +126,14 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
+    }),
+  check: (model: string) =>
+    json<ModelCheck>('models/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model }),
+      // The server gives the model 15 seconds.
+      signal: AbortSignal.timeout(20000),
     }),
   cancel: (id: string) =>
     json<Experiment>('experiments/' + encodeURIComponent(id) + '/cancel', {
