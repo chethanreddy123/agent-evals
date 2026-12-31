@@ -20,7 +20,6 @@ import {
   CircleHelp,
   CircleX,
   Equal,
-  ChevronDown,
 } from '@lucide/vue';
 import type { Cell, Experiment, Side } from '../shared/contract.js';
 import { sides } from '../shared/contract.js';
@@ -368,9 +367,9 @@ function pendingLabel(r: Row, k: Side) {
             <option value="impact">By impact</option>
             <option value="original">Task order</option>
             <option value="title">Name A–Z</option>
-            <option value="slow">Slowest first</option></select
-          ><ChevronDown
-        /></label>
+            <option value="slow">Slowest first</option>
+          </select></label
+        >
       </div>
     </div>
     <div class="card gridwrap">

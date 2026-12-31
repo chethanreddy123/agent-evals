@@ -174,7 +174,7 @@ const example = computed(
   width: auto;
   max-width: 60%;
   min-height: 32px;
-  padding: 5px 10px;
+  padding: 5px 34px 5px 12px;
   font: 500 13px var(--mono);
   color: var(--primary-ink);
 }

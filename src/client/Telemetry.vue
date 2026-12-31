@@ -81,7 +81,7 @@ const estimate = computed(() => {
       <dt>Model fees</dt>
       <dd>{{ usd(fees) }}</dd>
       <dd class="detail">
-        {{ measured.length }} experiments{{ unpriced ? `, ${unpriced} without a price` : '' }}
+        {{ measured.length }} experiments{{ unpriced ? `, ${unpriced} unpriced` : '' }}
       </dd>
     </div>
     <div class="card">
@@ -92,7 +92,7 @@ const estimate = computed(() => {
     <div class="card">
       <dt>Tokens in</dt>
       <dd>{{ compact(add(all, 'input')) }}</dd>
-      <dd class="detail">Mostly the agent’s own instructions</dd>
+      <dd class="detail">Mostly agent instructions</dd>
     </div>
     <div class="card">
       <dt>Tokens out</dt>
@@ -113,12 +113,13 @@ const estimate = computed(() => {
             <th scope="col">Average time per run</th>
             <th scope="col">Fee per 1,000 runs</th>
             <th scope="col">Total fee</th>
+            <th aria-label="Open" />
           </tr>
         </thead>
         <tbody>
-          <tr v-for="e in measured" :key="e.id">
+          <tr v-for="e in measured" :key="e.id" @click="$emit('open', e.id)">
             <th scope="row">
-              <button class="name" @click="$emit('open', e.id)">
+              <button class="name" @click.stop="$emit('open', e.id)">
                 <span
                   >{{ e.name
                   }}<small
@@ -134,7 +135,7 @@ const estimate = computed(() => {
                         : ' to ' + modelName(e.telemetry.candidate.model)
                     }}</small
                   ></span
-                ><ChevronRight />
+                >
               </button>
             </th>
             <td>{{ e.telemetry.baseline.runs + e.telemetry.candidate.runs }}</td>
@@ -142,23 +143,27 @@ const estimate = computed(() => {
             <td>{{ format(e.telemetry.baseline.output + e.telemetry.candidate.output) }}</td>
             <td>
               <span class="pair"
-                >{{ time(average(e.telemetry.baseline)) }}<ArrowRight aria-label="to" />{{
+                ><span>{{ time(average(e.telemetry.baseline)) }}</span
+                ><ArrowRight class="to" aria-label="to" /><span>{{
                   time(average(e.telemetry.candidate))
-                }}</span
+                }}</span></span
               >
             </td>
             <td>
               <span v-if="e.telemetry.fee === 0" class="muted">Free, runs locally</span>
               <span v-else-if="e.telemetry.fee === null" class="muted">No price</span>
               <span v-else class="pair"
-                >{{ usd(perThousand(e.telemetry.baseline)) }}<ArrowRight aria-label="to" />{{
+                ><span>{{ usd(perThousand(e.telemetry.baseline)) }}</span
+                ><ArrowRight class="to" aria-label="to" /><span>{{
                   usd(perThousand(e.telemetry.candidate))
-                }}<b v-if="changed(e)">{{ changed(e) }}</b></span
+                }}</span
+                ><b>{{ changed(e) }}</b></span
               >
             </td>
             <td>
               <strong>{{ usd(e.telemetry.fee) }}</strong>
             </td>
+            <td class="go" aria-hidden="true"><ChevronRight /></td>
           </tr>
         </tbody>
       </table>
@@ -237,16 +242,21 @@ h2 {
 }
 table {
   width: 100%;
-  min-width: 940px;
   border-collapse: collapse;
   font-size: 13.5px;
   font-variant-numeric: tabular-nums;
 }
 th,
 td {
-  padding: 12px 14px;
-  text-align: left;
+  padding: 12px;
+  text-align: right;
   white-space: nowrap;
+}
+th:first-child {
+  text-align: left;
+}
+thead th:first-child {
+  padding-left: 14px;
 }
 thead th {
   color: var(--ink-2);
@@ -256,16 +266,22 @@ thead th {
 }
 tbody tr {
   border-top: 1px solid var(--hair);
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+tbody tr:hover,
+tbody tr:focus-within {
+  background: #f8f8ff;
+}
+tbody tr:hover :is(.name, .go) {
+  color: var(--primary-ink);
 }
 tbody th {
   padding: 4px 6px;
   font-weight: 400;
 }
 .name {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  justify-content: flex-start;
   width: 100%;
   padding: 8px;
   border-radius: 8px;
@@ -273,30 +289,32 @@ tbody th {
   font-size: 14px;
   font-weight: 600;
 }
-.name:hover {
-  background: var(--soft);
-}
 .name small {
   display: block;
   color: var(--muted);
   font-size: 12.5px;
   font-weight: 420;
 }
-.name svg {
-  width: 15px;
+.go {
+  width: 1px;
+  padding-left: 0;
   color: var(--muted);
+}
+.go svg {
+  width: 16px;
+  height: 16px;
 }
 .pair {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
-.pair svg {
-  width: 13px;
-  height: 13px;
-  color: var(--muted);
+/* Equal widths, so the arrows and digits line up from row to row. */
+.pair > span {
+  min-width: 31px;
 }
 .pair b {
+  min-width: 44px;
   margin-left: 4px;
   color: var(--ink-2);
   font-weight: 560;
@@ -308,14 +326,26 @@ tbody th {
   display: grid;
   grid-template-columns: 220px 110px 110px minmax(0, 1fr);
   align-items: end;
+  /* The answer sits on the same line as the text in the boxes. */
+  align-items: last baseline;
   gap: 14px;
+}
+label {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 550;
 }
 select,
 input {
   height: 42px;
+  margin-top: 6px;
+  line-height: 22px;
 }
 .answer {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
   padding-left: 10px;
 }
 .answer strong {
@@ -328,6 +358,15 @@ input {
 .notice {
   margin-top: 20px;
 }
+@media (max-width: 960px) {
+  .tiles .card {
+    padding: 16px;
+  }
+  th,
+  td {
+    padding-inline: 7px;
+  }
+}
 @media (max-width: 860px) {
   .tiles {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -338,6 +377,20 @@ input {
   .inputs label:first-child,
   .answer {
     grid-column: 1 / -1;
+  }
+  .answer {
+    padding-left: 0;
+  }
+}
+@media (max-width: 480px) {
+  .tiles {
+    gap: 12px;
+  }
+  .tiles .card {
+    padding: 14px;
+  }
+  .tiles .detail {
+    font-size: 12px;
   }
 }
 </style>

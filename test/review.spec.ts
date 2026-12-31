@@ -335,7 +335,7 @@ test('the overview explains every recorded result and names each hold', async ({
   await expect(learned).toContainText('Took 1.9× as long.');
   const row = (name: string) => page.locator('.comparison').filter({ hasText: name });
   await expect(row('Skill on GLM 5.4')).toContainText('p = 0.016');
-  await expect(row('Skill on GLM 5.4')).toContainText(/Hold release\s*7 →to 1 of\s*13/);
+  await expect(row('Skill on GLM 5.4')).toContainText(/Hold release\s*7 to\s*1 of\s*13/);
   await expect(row('Skill on GLM 5.3')).toContainText('5 up, 0 down. Too few changes, needs 6.');
   await expect(row('Skill on Gemini 4 Hydrogen')).toContainText('None missed');
   await expect(row('Memory on GLM 5.4')).toContainText('3 up, 4 down. Tasks went both ways.');
@@ -962,4 +962,34 @@ test('a quick test runs two tasks without a file to import', async ({ page }) =>
   expect(sent?.spec.tasks).toHaveLength(2);
   expect(sent?.spec.baseline.model).toBe('glm-5.4');
   expect(sent?.spec.candidate.model).toBe('glm-5.4');
+});
+
+test('a Telemetry row opens from any cell, and its numbers line up', async ({ page }) => {
+  test.skip(studies.length < 7, 'Not every comparison is recorded');
+  await page.goto('/#telemetry');
+  const row = page.getByRole('row').filter({ hasText: 'Tools on GLM 5.4' });
+  await expect(row.getByRole('button')).toHaveCount(1);
+  await expect(row.getByRole('button')).toHaveAccessibleName(/^Tools on GLM 5\.4/);
+  for (const width of [1440, 1026, 896]) {
+    await page.setViewportSize({ width, height: 900 });
+    const edges = await page.locator('table').evaluate((table) => {
+      const right = (cell: Element) => {
+        const text = document.createRange();
+        text.selectNodeContents(cell);
+        return Math.round(text.getBoundingClientRect().right);
+      };
+      const rows = [...table.querySelectorAll('tr')].map((r) => [...r.children]);
+      // Runs, both token columns, time, fee and total. Each has one right edge.
+      return [1, 2, 3, 4, 5, 6].map((n) => new Set(rows.map((r) => right(r[n]!))).size);
+    });
+    expect(edges, `right edges at ${width}`).toEqual([1, 1, 1, 1, 1, 1]);
+    const region = page.getByRole('region', { name: 'Cost of each experiment' });
+    expect(await region.evaluate((r) => r.scrollWidth - r.clientWidth)).toBe(0);
+    const lines = await page
+      .locator('.tiles .detail')
+      .evaluateAll((all) => all.map((d) => d.getBoundingClientRect().height));
+    expect(new Set(lines).size).toBe(1);
+  }
+  await row.locator('td').last().click();
+  await expect(page.locator('h1')).toHaveText('Tools on GLM 5.4');
 });

@@ -26,14 +26,15 @@ const regression = computed(() => regressionSpec(props.run));
       <div v-for="side in sides" :key="side">
         <dt><span class="dot" :class="side" />{{ run.spec[side].name }} passes</dt>
         <dd>
-          {{ guard[side].before }} <ArrowRight aria-label="to" /> <b>{{ guard[side].after }}</b>
+          {{ guard[side].before }} <ArrowRight class="to" aria-label="to" />
+          <b>{{ guard[side].after }}</b>
           <small>of {{ guard[side].total }}</small>
         </dd>
       </div>
       <div>
         <dt>Critical tasks missed</dt>
         <dd>
-          {{ guard.criticalBefore }} <ArrowRight aria-label="to" />
+          {{ guard.criticalBefore }} <ArrowRight class="to" aria-label="to" />
           <b>{{ guard.criticalAfter }}</b>
         </dd>
       </div>
@@ -100,16 +101,11 @@ dt {
 dd {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   margin: 0;
   white-space: nowrap;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
-}
-dd svg {
-  width: 13px;
-  height: 13px;
-  color: var(--muted);
 }
 dd small {
   color: var(--muted);

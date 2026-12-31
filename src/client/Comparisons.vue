@@ -95,7 +95,7 @@ const scale = computed(() => {
           ><template v-if="models(e)"
             >{{ models(e)![0]
             }}<template v-if="models(e)![0] !== models(e)![1]">
-              <ArrowRight /> {{ models(e)![1] }}</template
+              <ArrowRight class="to" /> {{ models(e)![1] }}</template
             ></template
           ><template v-if="e.mode === 'rescore'"> · Rescored</template
           ><span v-if="!e.sample" class="when">{{ dateText(e.createdAt) }}</span></small
@@ -159,9 +159,10 @@ const scale = computed(() => {
           <span v-else
             ><b>{{ e.summary.critical ? 'Hold release' : 'None missed' }}</b>
             <small
-              >{{ e.summary.criticalBefore }} <span aria-hidden="true">→</span
-              ><span class="sr-only">to</span> {{ e.summary.critical }} of
-              {{ e.summary.criticalTotal }}</small
+              >{{ e.summary.criticalBefore }} <ArrowRight class="to" /><span class="sr-only"
+                >to</span
+              >
+              {{ e.summary.critical }} of {{ e.summary.criticalTotal }}</small
             ></span
           >
         </span>

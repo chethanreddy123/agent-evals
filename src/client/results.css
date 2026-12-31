@@ -239,8 +239,7 @@
   width: 211px;
 }
 .order select {
-  appearance: none;
-  padding-right: 28px;
+  padding-right: 34px;
   color: var(--ink-2);
   font-weight: 510;
 }
@@ -253,11 +252,6 @@
   transform: translateY(-50%);
   color: var(--muted);
   pointer-events: none;
-}
-.order svg:last-child {
-  right: 10px;
-  left: auto;
-  width: 14px;
 }
 .gridwrap {
   overflow: hidden;

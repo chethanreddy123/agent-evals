@@ -104,7 +104,7 @@ const pages = [
 ] as const;
 const menu = computed(() => pages.filter((p) => p.id === 'home' || recorded.value.length));
 const pageOf = (id: string | null): Page => pages.find((p) => p.id === id)?.id ?? 'home';
-const page = ref<Page>('home');
+const page = ref<Page>(pageOf(location.hash.slice(1)));
 type Dialog = 'method' | 'new' | 'stop' | 'runtime' | 'inspect' | 'export' | null;
 const library = shallowRef<Library>(),
   run = shallowRef<Experiment>(),
@@ -439,7 +439,7 @@ onBeforeUnmount(() => {
         <button
           v-for="p in menu"
           :key="p.id"
-          :aria-current="!run && page === p.id ? 'page' : undefined"
+          :aria-current="!run && !loading && page === p.id ? 'page' : undefined"
           @click="overview('push', p.id)"
         >
           <component :is="p.icon" />{{ p.title }}

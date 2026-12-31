@@ -344,7 +344,7 @@
     font-size: 12px;
     gap: 5px;
   }
-  .notice {
+  .notice:has(> button) {
     flex-wrap: wrap;
   }
   .notice button {

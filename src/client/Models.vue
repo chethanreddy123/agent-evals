@@ -84,14 +84,14 @@ const fee = (n: number | null) => (n === null ? 'Unpriced' : n === 0 ? '$0' : '$
           <div>
             <dt>Critical misses</dt>
             <dd :class="m.skill.summary.critical ? 'warning' : 'positive'">
-              {{ m.skill.summary.criticalBefore }} <ArrowRight aria-label="to" />
+              {{ m.skill.summary.criticalBefore }} <ArrowRight class="to" aria-label="to" />
               {{ m.skill.summary.critical }} of {{ m.skill.summary.criticalTotal }}
             </dd>
           </div>
           <div v-if="m.skill.summary.time">
             <dt>Time per run</dt>
             <dd>
-              {{ time(m.skill.summary.time.baseline) }} <ArrowRight aria-label="to" />
+              {{ time(m.skill.summary.time.baseline) }} <ArrowRight class="to" aria-label="to" />
               {{ time(m.skill.summary.time.candidate) }}
             </dd>
           </div>
@@ -189,13 +189,9 @@ dt {
 dd {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   margin: 0;
   font-weight: 600;
-}
-dd svg {
-  width: 13px;
-  height: 13px;
 }
 footer {
   display: grid;
