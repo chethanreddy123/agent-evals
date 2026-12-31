@@ -327,6 +327,40 @@ a.secondary:hover {
   color: var(--ink);
   background: var(--soft);
 }
+.hint,
+.hint > span {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+/* A 24px target that takes no more room in the line than the icon needs. */
+.hint .icon {
+  width: 24px;
+  height: 24px;
+  margin: -4px -5px -4px 1px;
+}
+.hint .icon:focus-visible {
+  outline-offset: -1px;
+}
+.hint-text {
+  position: absolute;
+  inset: auto;
+  width: min(290px, calc(100vw - 24px));
+  margin: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(7 34 61 / 0.14);
+  background: white;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  white-space: normal;
+}
 .danger,
 .danger:hover:enabled {
   color: var(--bad);

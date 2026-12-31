@@ -246,16 +246,20 @@ main h1:focus {
   .comparison-critical {
     grid-column: 1 / -1;
   }
+  /* One line of labels for all the cards below. */
   .comparison-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 26px;
+    padding-block: 9px;
+  }
+  .comparison-head .wide-only {
     display: none;
   }
   .comparison {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px 20px;
     padding-block: 18px;
-  }
-  .comparison:first-of-type {
-    border-top: 0;
   }
   .comparison-name,
   .before-after {
@@ -266,6 +270,11 @@ main h1:focus {
   }
 }
 @media (max-width: 560px) {
+  .comparison-head {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    justify-content: start;
+  }
   .takeaways {
     grid-template-columns: minmax(0, 1fr);
   }

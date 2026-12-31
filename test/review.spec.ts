@@ -523,3 +523,114 @@ test('the Telemetry page adds up to the recorded evidence and estimates a new te
     expect(overflow).toBe(0);
   }
 });
+
+const hint = (page: Page) => page.locator('.hint-text:popover-open');
+const homeHints = {
+  'About before and after': 'Share of runs that passed.',
+  'About difference and range': 'After minus before, in percentage points.',
+  'About verdict': 'Not proven means it could be luck.',
+  'About critical misses': 'One miss after the change holds the release.',
+};
+// Other tests may have saved a rescored copy, which adds a second list with its own labels.
+const recordedList = (page: Page) => page.locator('.overview-group').first();
+
+test('a hint opens by hover and from the keyboard, and closes with Escape', async ({ page }) => {
+  test.skip(!studies.length, 'Only one recorded comparison');
+  await page.goto('/');
+  const list = recordedList(page);
+  const verdict = list.getByRole('button', { name: 'About verdict' });
+  await expect(verdict).toHaveAccessibleDescription(/Below 0\.05 counts\.$/);
+  await expect(hint(page)).toHaveCount(0);
+
+  await verdict.hover();
+  await expect(hint(page)).toContainText(homeHints['About verdict']);
+  await noMajorAccessibilityIssues(page);
+  // The pointer can move onto the text without closing it.
+  await hint(page).hover();
+  await page.waitForTimeout(250);
+  await expect(hint(page)).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(hint(page)).toHaveCount(0);
+  await page.mouse.move(1, 1);
+  await verdict.hover();
+  await expect(hint(page)).toHaveCount(1);
+  await page.mouse.move(1, 1);
+  await expect(hint(page)).toHaveCount(0);
+
+  await list.getByRole('button', { name: 'About before and after' }).focus();
+  for (const text of Object.values(homeHints).slice(1)) {
+    await page.keyboard.press('Tab');
+    await expect(hint(page)).toHaveCount(1);
+    await expect(hint(page)).toContainText(text);
+  }
+  await page.keyboard.press('Escape');
+  await expect(hint(page)).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(hint(page)).toHaveCount(1);
+  // Leaving the last label for the first row closes it.
+  await page.keyboard.press('Tab');
+  await expect(hint(page)).toHaveCount(0);
+  await expect(page.locator('h1')).toHaveText('Experiments');
+});
+
+test('the difference hint still leads to the full method', async ({ page }) => {
+  await open(page);
+  const explain = button(page, 'Explain paired change');
+  await explain.hover();
+  await expect(hint(page)).toContainText('p is the chance of a split this uneven');
+  await explain.click();
+  await expect(page.getByRole('dialog')).toContainText('One vote per task');
+  await expect(hint(page)).toHaveCount(0);
+  await page.mouse.move(1, 1);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Focus is back on the icon, without a hint covering the result.
+  await expect(explain).toBeFocused();
+  await expect(hint(page)).toHaveCount(0);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+  for (const width of [390, 896]) {
+    test('every hint opens by tap and fits the screen at ' + width + 'px', async ({ page }) => {
+      test.skip(!studies.length, 'Only one recorded comparison');
+      const fits = async () => {
+        await expect(hint(page)).toHaveCount(1);
+        // The whole box is on the screen and nothing is drawn over its corners.
+        const visible = await hint(page).evaluate((e) => {
+          const { left, top, right, bottom } = e.getBoundingClientRect();
+          const inside = left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
+          const corners = [
+            [left + 12, top + 12],
+            [right - 12, top + 12],
+            [left + 12, bottom - 12],
+            [right - 12, bottom - 12],
+          ].map(([x, y]) => e.contains(document.elementFromPoint(x!, y!)));
+          return inside && corners.every(Boolean) && e.scrollWidth <= e.clientWidth;
+        });
+        expect(visible).toBe(true);
+      };
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/');
+      for (const [name, text] of Object.entries(homeHints)) {
+        const icon = recordedList(page).getByRole('button', { name });
+        const size = (await icon.boundingBox())!;
+        expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(24);
+        await icon.tap();
+        await expect(hint(page)).toContainText(text);
+        await fits();
+      }
+      // A tap on an icon never opens an experiment. A tap elsewhere closes the hint.
+      await expect(page.locator('h1')).toHaveText('Experiments');
+      expect(new URL(page.url()).hash).toBe('');
+      await page.touchscreen.tap(4, 4);
+      await expect(hint(page)).toHaveCount(0);
+
+      await open(page);
+      for (const name of ['About pass rate', 'About release decision']) {
+        await button(page, name).tap();
+        await fits();
+      }
+    });
+  }
+});

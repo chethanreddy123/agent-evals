@@ -28,6 +28,7 @@ import type { Comparison, Row } from '../shared/analysis.js';
 import { metrics, outcome } from '../shared/analysis.js';
 import { diagnose } from '../shared/diagnostics.js';
 import { answers, busy, rate, diff, oneLine, probability, outcomeName } from './ui.js';
+import Hint from './Hint.vue';
 import TaskMap from './TaskMap.vue';
 import NextStep from './NextStep.vue';
 const props = defineProps<{ run: Experiment; stats: Comparison; editable: boolean }>();
@@ -202,7 +203,10 @@ function pendingLabel(r: Row, k: Side) {
   <div class="summary card">
     <section class="rates">
       <div class="block-label">
-        Pass rate
+        <Hint label="Pass rate"
+          >Share of runs that passed. The top bar is before the change, the bottom bar is
+          after.</Hint
+        >
         <span class="tiny"
           >{{ run.spec.repeats }} {{ run.spec.repeats === 1 ? 'run' : 'runs' }} per task</span
         >
@@ -222,15 +226,14 @@ function pendingLabel(r: Row, k: Side) {
     </section>
     <section class="effect">
       <div class="block-label">
-        Difference
-        <span class="tiny flex">
-          <template v-if="stats.p !== null"
-            >p {{ stats.p < 0.001 ? '' : '= ' }}{{ probability(stats.p) }}</template
-          >
-          <button class="icon compact" aria-label="Explain paired change" @click="emit('method')">
-            <Info />
-          </button>
-        </span>
+        <Hint label="Difference" name="Explain paired change" :action="() => emit('method')"
+          >After minus before, in percentage points. The smaller numbers show where the real
+          difference is likely to be (95% range). <b>p</b>&nbsp;is the chance of a split this uneven
+          if the change did nothing. Below 0.05 counts. Select for the full method.</Hint
+        >
+        <span v-if="stats.p !== null" class="tiny"
+          >p {{ stats.p < 0.001 ? '' : '= ' }}{{ probability(stats.p) }}</span
+        >
       </div>
       <div
         class="effect-number"
@@ -273,7 +276,12 @@ function pendingLabel(r: Row, k: Side) {
       </p>
     </section>
     <section class="decision">
-      <div class="block-label">Release decision</div>
+      <div class="block-label">
+        <Hint label="Release decision"
+          >Counts critical tasks that failed at least once after the change. One miss holds the
+          release.</Hint
+        >
+      </div>
       <h3 class="decision-title">
         <ShieldAlert v-if="risk" class="warning" /><ShieldCheck
           v-else-if="title === decisionTitle.better"

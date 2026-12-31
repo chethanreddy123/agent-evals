@@ -13,6 +13,7 @@ import {
 import type { ListEntry, Summary } from '../shared/contract.js';
 import { sides } from '../shared/contract.js';
 import { answers, busy, diff, probability, rate } from './ui.js';
+import Hint from './Hint.vue';
 const props = defineProps<{ entries: ListEntry[] }>();
 defineEmits<{ open: [id: string] }>();
 type Finished = ListEntry & { summary: Summary };
@@ -116,9 +117,25 @@ const scale = computed(() => {
       {{ g.title }} <span class="count">{{ g.items.length }}</span>
     </h2>
     <div class="card comparisons">
-      <div class="comparison-head" aria-hidden="true">
-        <span>What changed</span><span>Before and after</span><span>Difference and range</span
-        ><span>Verdict</span><span>Critical misses</span><span />
+      <div class="comparison-head">
+        <span class="wide-only">What changed</span>
+        <Hint label="Before and after"
+          >Share of runs that passed. The top bar is before the change, the bottom bar is
+          after.</Hint
+        >
+        <Hint label="Difference and range"
+          >After minus before, in percentage points. The smaller numbers show where the real
+          difference is likely to be (95% range).</Hint
+        >
+        <Hint label="Verdict"
+          ><b>Better</b> means the gain is unlikely to be luck. <b>Not proven</b> means it could be
+          luck. <b>p</b>&nbsp;is the chance of a split this uneven if the change did nothing. Below
+          0.05 counts.</Hint
+        >
+        <Hint label="Critical misses"
+          >Critical tasks failed at least once, before → after. One miss after the change holds the
+          release.</Hint
+        >
       </div>
       <button v-for="e in g.items" :key="e.id" class="comparison" @click="$emit('open', e.id)">
         <span class="comparison-name">
